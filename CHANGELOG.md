@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-11-29
+
+- Managed Linux installations can now run `pistick update` to verify and activate the latest stable CLI and its matching runtime files together. Finish active tasks first. Settings, projects, actions, and run history stay in place.
+- `pistick update` also checks the agent image, even when the CLI is already current. If a rebuild fails, the CLI update still succeeds; retry with `pistick containers build` before starting a task.
+
+**Upgrading from 0.4.x or earlier:** There is no automatic migration. Move the old launcher and installation aside, run the 0.5.0 `scripts/install.sh` into a new directory, and restore your settings and user data, not the old CLI or `share/`. Source, npm, and manually unpacked installations still update manually.
+
 ## 0.4.0 — 2026-11-29
 
 - Action agents discover skills from the action, operator project, pi-stick home, and selected Git commit. Repository skills are **on by default**; set `"repoSkills": false` for actions that should not advertise repository guidance (for example, external PR review). Use `requiredSkills` to include a pinned skill in an individual agent’s instructions, and `pistick show RUN_ID` to see which skills were selected or skipped. Existing runs keep their original skills.
