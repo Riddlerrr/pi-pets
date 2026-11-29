@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import * as fs from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { IMAGE, isolatedRun } from "./container.ts";
 import { closed, command, gitCommand, output, run, runId, STATE, touch, waitForChild } from "./platform.ts";
@@ -20,6 +20,8 @@ export interface Mount {
 export interface ComposeService {
 	build?: { context: string };
 	volumes?: Mount[];
+	tmpfs?: string[];
+	configs?: { source: string; target?: string }[];
 	ports?: unknown[];
 	privileged?: boolean;
 	container_name?: string;
@@ -138,6 +140,7 @@ export class TaskEnv {
 	readonly repo: string;
 	readonly scratch: string;
 	readonly context: string;
+	readonly skills: string;
 	readonly composeFile: string;
 	readonly compose: string[];
 	private servicesCache?: string[];
@@ -151,6 +154,7 @@ export class TaskEnv {
 		this.repo = join(this.workspace, "repo");
 		this.scratch = join(this.dir, "scratch");
 		this.context = join(this.dir, "context");
+		this.skills = join(this.dir, "skill-snapshot", "skills");
 		this.composeFile = join(this.dir, "compose.yaml");
 		this.compose = ["docker", "compose", "-p", this.key, "-f", this.composeFile];
 	}
@@ -217,7 +221,7 @@ export class TaskEnv {
 		return { baseHead };
 	}
 
-	materializeCompose(projectFolder: string): { network: string; services: string[] } {
+	materializeCompose(projectFolder: string, mountSkills = false): { network: string; services: string[] } {
 		const conf = validateCompose(projectFolder, this.key);
 		const prepareBuild = join(projectFolder, "prepare-runner-build");
 		const hook = fs.lstatSync(prepareBuild, { throwIfNoEntry: false });
@@ -243,6 +247,19 @@ export class TaskEnv {
 					if (m.type === "volume" && m.source === "source") sourceStillUsed = true;
 					return m;
 				});
+			}
+			if (name === "runner" && mountSkills) {
+				svc.volumes ??= [];
+				const targets = [
+					...svc.volumes.map((m) => m.target),
+					...(svc.tmpfs ?? []).map((t) => t.split(":")[0]),
+					...(svc.configs ?? []).map((c) => c.target ?? c.source),
+				];
+				if (
+					targets.map((t) => resolve("/", t)).some((p) => p === "/" || p === "/skills" || p.startsWith("/skills/"))
+				)
+					throw Error("Runner mount conflicts with /skills");
+				svc.volumes.push({ type: "bind", source: this.skills, target: "/skills", read_only: true });
 			}
 			if (name === "runner" || usesWorkspace) {
 				svc.volumes ??= [];

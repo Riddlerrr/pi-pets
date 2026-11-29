@@ -4,7 +4,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 export const CONTAINER_REPO_DIR = "/workspace/repo";
 export const WORKSPACE_DIR = process.env.PI_STICK_WORKSPACE_DIR ?? CONTAINER_REPO_DIR;
 export const SCRATCH_DIR = process.env.PI_STICK_SCRATCH_DIR ?? "/scratch";
-const CONTEXT_DIR = process.env.PI_STICK_CONTEXT_DIR ?? "/context";
+const readOnlyMounts = [
+	["/context", process.env.PI_STICK_CONTEXT_DIR ?? "/context"],
+	["/skills", process.env.PI_STICK_SKILLS_DIR ?? "/skills"],
+] as const;
 
 export interface AgentContext {
 	name: string;
@@ -45,10 +48,10 @@ export function createPathResolver() {
 
 	return function resolveAgentPath(rawPath: string, agentCtx: AgentContext, forWrite: boolean): string {
 		if (!rawPath || rawPath.includes("\0") || rawPath.length > 2048) throw Error("Invalid path");
-		if (rawPath === "/context" || rawPath.startsWith("/context/")) {
-			if (forWrite) throw Error("/context is read-only");
-			const sub = rawPath === "/context" ? "" : rawPath.slice("/context/".length);
-			return assertWithin(resolve(CONTEXT_DIR, sub), canonicalBase(CONTEXT_DIR), "context");
+		for (const [mount, dir] of readOnlyMounts) {
+			if (rawPath !== mount && !rawPath.startsWith(`${mount}/`)) continue;
+			if (forWrite) throw Error(`${mount} is read-only`);
+			return assertWithin(resolve(dir, rawPath.slice(mount.length + 1)), canonicalBase(dir), mount.slice(1));
 		}
 		if (rawPath === "/scratch" || rawPath.startsWith("/scratch/")) {
 			const sub = rawPath === "/scratch" ? "" : rawPath.slice("/scratch/".length);
@@ -66,7 +69,8 @@ export function createPathResolver() {
 		const prefix = `${CONTAINER_REPO_DIR}/`;
 		const sub =
 			rawPath === CONTAINER_REPO_DIR ? "" : rawPath.startsWith(prefix) ? rawPath.slice(prefix.length) : rawPath;
-		if (isAbsolute(sub)) throw Error(`Absolute paths must be under ${CONTAINER_REPO_DIR}, /scratch, or /context`);
+		if (isAbsolute(sub))
+			throw Error(`Absolute paths must be under ${CONTAINER_REPO_DIR}, /scratch, /context, or /skills`);
 		if (forWrite && agentCtx.mode === "read-only") {
 			throw Error(
 				`Write/edit in ${CONTAINER_REPO_DIR} is disabled in read-only mode. Write temporary files under /scratch/${agentCtx.name} instead.`,

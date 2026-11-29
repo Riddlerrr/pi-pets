@@ -64,6 +64,15 @@ function stageFixture(
 		projectNotes: "Pinned project notes",
 		services: ["runner"],
 		contextFiles: ["ticket.txt"],
+		skillCatalog: [
+			{
+				name: "review",
+				description: "Review migrations",
+				source: ".agents/skills",
+				hidden: false,
+			},
+			{ name: "hidden", description: "PRIVATE HIDDEN DESCRIPTION", source: "action", hidden: true },
+		],
 		id,
 		models: {},
 		requestId: id,
@@ -139,7 +148,7 @@ test("runtime rejects an unsupported revision before starting a session", async 
 test("continue appends only changed prompt sections and keeps agent-specific context", async (t) => {
 	const { job, run, dir } = stageFixture(t);
 	job.stages = [{ name: "first", prompt: "first", parallel: ["sibling"] }];
-	job.orchestrator.tools = ["delegate"];
+	job.orchestrator.tools = ["delegate", "read"];
 	const followUp = { ...job, continueRun: true, prompt: "follow-up" };
 	for (const payload of [
 		job,
@@ -171,12 +180,15 @@ test("continue appends only changed prompt sections and keeps agent-specific con
 			if (id === ROOT_CONVERSATION_ID) {
 				assert.match(initial.workspace!, /\/scratch\/orchestrator/);
 				assert.match(initial.subagents!, /sibling/);
+				assert.match(initial["available-skills"]!, /Review migrations/);
+				assert.doesNotMatch(initial["available-skills"]!, /PRIVATE HIDDEN DESCRIPTION/);
 				assert.match(initial.instructions!, /Respond briefly/);
 				assert.deepEqual(updates.map(Object.keys), [["context-files"]]);
 				assert.match(updates[0]["context-files"]!, /new\.md/);
 			} else {
 				assert.match(initial.workspace!, /read-only.*\/scratch\/sibling/);
 				assert.equal(initial.subagents, undefined);
+				assert.equal(initial["available-skills"], undefined);
 				assert.match(initial.instructions!, /Sibling instructions/);
 			}
 		}
@@ -368,7 +380,9 @@ for (const mode of ["stage", "delegate"]) {
 		const { job, run, dir, stub } = stageFixture(t);
 		const names = ["failed", "done", "pending"];
 		for (const name of names)
-			Object.assign(job.agents, { [name]: { ...job.agents.sibling, name, instructions: `batch-member:${name}` } });
+			Object.assign(job.agents, {
+				[name]: { ...job.agents.sibling, name, instructions: `batch-member:${name}`, tools: ["read"] },
+			});
 		job.stages = mode === "stage" ? [{ name: "parallel", parallel: names, prompt: "work" }] : [];
 		job.orchestrator.tools = mode === "delegate" ? ["delegate"] : [];
 		fs.writeFileSync(
@@ -396,6 +410,7 @@ for (const mode of ["stage", "delegate"]) {
 			globalThis.fetch = async (_url, init) => {
 				const {messages} = JSON.parse(init.body);
 				const name = messages.filter(m => m.role === 'system').map(m => m.content).join(' ').match(/batch-member:(\\w+)/)?.[1];
+				if (name && !messages.some(m => m.role === 'system' && m.content.includes('/skills/review/SKILL.md'))) throw Error('Missing worker skill catalog');
 				let delta = {role:'assistant', content:name ?? 'report'};
 				if (name) {
 					fs.appendFileSync('requests', name + '\\n');

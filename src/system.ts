@@ -135,6 +135,7 @@ export interface EphemeralContainerOptions {
 	workspace?: string;
 	scratch?: string;
 	context?: string;
+	skills?: string;
 	sessions?: string;
 	tmpfsProbe?: boolean;
 }
@@ -157,6 +158,7 @@ export function ephemeralArgs(opts: EphemeralContainerOptions): string[] {
 		if (opts.workspace) args.push("-v", `${opts.workspace}:${CONTAINER_WORKSPACE_DIR}`);
 		if (opts.scratch) args.push("-v", `${opts.scratch}:/scratch`);
 		if (opts.context) args.push("-v", `${opts.context}:/context:ro`);
+		if (opts.skills) args.push("-v", `${opts.skills}:/skills:ro`);
 		if (opts.sessions) args.push("-v", `${opts.sessions}:/sessions`);
 	}
 	args.push(opts.image ?? IMAGE, "node", "/app/runtime/main.ts");

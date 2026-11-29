@@ -99,6 +99,33 @@ The default guidance for every agent ships in `share/prompts/SYSTEM.md` (`prompt
 
 Only regular files in the operator's pi-stick home are used as overrides, never files from the project checkout. Upgrades preserve these files. Each new run pins the resolved text alongside its action; edits need no image rebuild and do not affect `resume` or `continue`. Workspace facts, tool permissions, project notes, and action instructions remain separate. Don't put secrets in prompts: the text is stored in the run and sent to the model.
 
+## Skills for action agents
+
+To share a workflow with the agents that work on a repository, commit a bundle such as `.agents/skills/db-review/SKILL.md`:
+
+```markdown
+---
+name: db-review
+description: Review SQL migrations for locking and rollback risks.
+---
+Read `references/checklist.md` before reviewing a migration.
+```
+
+Each new run discovers bundles in this order. The first bundle with a given name wins, including its supporting files:
+
+| Priority | Source |
+| --- | --- |
+| 1 | `<resolved-action-dir>/skills/<name>/` |
+| 2 | `<project-folder>/skills/<name>/` (beside `repo/`) |
+| 3 | `<pi-stick-home>/skills/<name>/` |
+| 4 | `.pi/skills/<name>/`, then `.agents/skills/<name>/`, at the selected Git commit |
+
+**Repository discovery defaults to on.** A PR can change descriptions, instructions, or scripts. Set `"repoSkills": false` in the trusted action's `action.json` for external PR review or any action that should advertise only operator guidance. This does not hide ordinary checkout files. Host-agent skills (`share/skills/pi-stick/` and your personal Pi directories) are not imported. If the data home is the source checkout, its top-level `skills/` is reserved for host skills; use a separate data home for global action-agent skills.
+
+Orchestrators and workers with `read` see the skill names, descriptions, sources and paths. When a description matches, the model can read `/skills/<name>/SKILL.md`. Bundles are read-only in the agent and `runner`; scripts run only if called with the action's existing tool and service permissions. Discovery does not execute anything on the host. `resume` and `continue` verify and reuse the pinned bundles. Start a new run to pick up changes; no rebuild is needed for skill edits.
+
+Use a directory name of up to 64 lowercase letters, digits and single separating hyphens. `name` must match it. Use a plain, quoted or indented block description of up to 1,024 characters; this is a frontmatter subset, not general YAML. `disable-model-invocation: true` hides an entry from the prompt. No `/skill:` command is provided. Keep secrets out of bundles. SKILL.md is limited to 128 KiB. At most 64 skills are selected; repository bundles have a shared import budget of 512 regular files and 16 MiB. Unsafe or oversized repository bundles are skipped (see the run's `worker.log`); invalid operator skills fail launch. Links are not followed.
+
 ## Author actions
 
 A fresh install has no actions. Create global actions (`$PI_STICK_HOME/actions/<name>/`) or project-specific actions (`projects/<project>/actions/<name>/`, which override global actions of the same name):

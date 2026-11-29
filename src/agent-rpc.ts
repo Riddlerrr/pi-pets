@@ -28,6 +28,7 @@ export async function executeAgentContainer(
 		workspace: task.workspace,
 		scratch: task.scratch,
 		context: task.context,
+		skills: jobPayload.skillCatalog?.length ? task.skills : undefined,
 		sessions: join(task.dir, "session"),
 	});
 	const child = spawn(argv[0], argv.slice(1), { stdio: ["pipe", "pipe", "inherit"] });

@@ -55,6 +55,7 @@ export interface ActionManifest {
 	name?: string;
 	description?: string;
 	model?: string;
+	repoSkills?: boolean;
 	inputs?: Record<string, ActionInputSpec>;
 	hooks?: ActionHooks;
 	orchestrator?: AgentConfig;

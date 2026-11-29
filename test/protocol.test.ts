@@ -28,6 +28,7 @@ test("initial revision, probe and action fields are checked without echoing the 
 	for (const [bad, field] of [
 		[{ ...job, type: "run.v1" }, "revision"],
 		[{ ...job, contextFiles: [123] }, "contextFiles"],
+		[{ ...job, skillCatalog: [{ name: "../x" }] }, "skillCatalog"],
 		[{ ...job, services: "runner" }, "services"],
 		[{ ...job, systemPrompt: null }, "systemPrompt"],
 		[{ ...job, projectNotes: {} }, "projectNotes"],

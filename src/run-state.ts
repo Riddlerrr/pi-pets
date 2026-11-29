@@ -24,6 +24,7 @@ export interface RunState {
 	project: string;
 	action: string;
 	actionDigest: string;
+	skillDigest?: string;
 	ref?: string;
 	baseHead?: string;
 	inputs: Record<string, string>;

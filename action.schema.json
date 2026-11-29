@@ -19,6 +19,7 @@
       "type": "string",
       "description": "Default provider/modelId for agents in this action."
     },
+    "repoSkills": { "type": "boolean", "default": true, "description": "Discover committed .pi/skills and .agents/skills bundles in the selected repository revision." },
     "inputs": {
       "type": "object",
       "propertyNames": {

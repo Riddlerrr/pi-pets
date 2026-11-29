@@ -281,11 +281,15 @@ test("TaskEnv validates base compose, materializes bind mounts, and isolates rep
 	assert.equal(dev.name, "pi-dev-demo");
 	assert.ok(dev.services.runner.volumes.some((m: { source: string }) => m.source === join(folder, "repo")));
 
-	const { network, services } = task.materializeCompose(folder);
+	const { network, services } = task.materializeCompose(folder, true);
 	assert.equal(network, `${task.key}_default`);
 	assert.deepEqual(services, ["runner"]);
 	const mat = JSON.parse(read(task.composeFile).replaceAll("$$", "$"));
 	assert.deepEqual(mat.services.runner.build.args, buildArgs);
+	assert.deepEqual(
+		mat.services.runner.volumes.find((m: { target: string }) => m.target === "/skills"),
+		{ type: "bind", source: task.skills, target: "/skills", read_only: true },
+	);
 	assert.ok(
 		mat.services.runner.volumes.some(
 			(m: { type: string; source: string; target: string }) =>
@@ -356,6 +360,38 @@ test("task workspace bind preserves each service's access mode", (t) => {
 		services[name].volumes.find((m: { target: string }) => m.target === "/workspace");
 	assert.deepEqual(workspace("runner"), bind);
 	assert.deepEqual(workspace("viewer"), { ...bind, read_only: true });
+});
+
+test("skills do not shadow runner mounts or leak into peer services", (t) => {
+	const { app, tmp, source, ok } = fixture(t);
+	ok(["create", "project", "demo", "--repo", source]);
+	const folder = join(app, "projects/demo"),
+		task = new TaskEnv(runId(), "demo", join(tmp, "state"));
+	for (const opts of [
+		{},
+		{ tmpfs: ["/skills/tmp:size=1m"] },
+		{ volumes: ["source:/workspace", "data:/skills"] },
+		{ configs: [{ source: "settings", target: "/skills/config" }] },
+	]) {
+		writeJson(join(folder, "compose.yaml"), {
+			services: {
+				runner: { image: "alpine", volumes: ["source:/workspace"], ...opts },
+				peer: { image: "alpine", volumes: ["source:/workspace:ro"] },
+			},
+			volumes: { source: {}, data: {} },
+			configs: { settings: { file: "./AGENTS.md" } },
+		});
+		if (Object.keys(opts).length)
+			assert.throws(() => task.materializeCompose(folder, true), /mount conflicts with \/skills/);
+		else {
+			task.materializeCompose(folder, true);
+			assert.ok(
+				!JSON.parse(read(task.composeFile)).services.peer.volumes.some(
+					(v: { target: string }) => v.target === "/skills",
+				),
+			);
+		}
+	}
 });
 
 test("task Compose recipes reject secrets before writing the task stack", (t) => {
@@ -458,6 +494,7 @@ test("ephemeral container args enforce hardening and model spec validation", () 
 			workspace: "/tmp/workspace",
 			scratch: "/tmp/scratch",
 			context: "/tmp/context",
+			skills: "/tmp/skill-snapshot/skills",
 			sessions: "/tmp/sessions",
 		});
 		assert.ok(argv.includes("--rm"));
@@ -469,6 +506,7 @@ test("ephemeral container args enforce hardening and model spec validation", () 
 		assert.ok(!argv.some((arg) => arg.endsWith(":/workspace/repo")));
 		assert.ok(argv.includes("/tmp/scratch:/scratch"));
 		assert.ok(argv.includes("/tmp/context:/context:ro"));
+		assert.ok(argv.includes("/tmp/skill-snapshot/skills:/skills:ro"));
 		assert.ok(argv.includes("/tmp/sessions:/sessions"));
 		const probe = ephemeralArgs({ network: "none", tmpfsProbe: true });
 		assert.ok(probe.includes(`/workspace/repo:rw,uid=${process.getuid()},mode=0700`));
@@ -861,6 +899,7 @@ test("action validation reports the invalid field before creating a run", (t) =>
 	const base = { model: "test/model", orchestrator: { allowedServices: ["*"] }, agents: { audit: {} } };
 	const stage = { name: "pass", parallel: ["audit"] };
 	for (const [fields, reason] of [
+		[{ repoSkills: "false" }, /repoSkills: expected boolean/],
 		[{ instruction: "x" }, /action\.json\.instruction: unknown field/],
 		[{ agents: { audit: { thinkingLevel: "hgh" } } }, /agents\.audit\.thinkingLevel: expected one of/],
 		[{ orchestrator: { max_turns: 3 } }, /orchestrator\.max_turns: unknown field/],
@@ -1071,7 +1110,15 @@ test("resume may initialize a session only before the first agent launch attempt
 });
 
 test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async (t) => {
-	const { app, tmp, source, ok, fail, stub, invoke, env } = fixture(t);
+	const { app, tmp, source, git, ok, fail, stub, invoke, env } = fixture(t);
+	const skill = ".pi/skills/demo-skill";
+	fs.mkdirSync(join(source, skill), { recursive: true });
+	fs.writeFileSync(
+		join(source, skill, "SKILL.md"),
+		"---\nname: demo-skill\ndescription: Demo workflow\n---\nPINNED BODY",
+	);
+	git("add", skill);
+	git("commit", "-qm", "commit skill");
 	Object.assign(env, {
 		PI_STICK_EXIT_CODE: "9",
 		PI_STICK_REPORT_FILE: "stale-report",
@@ -1211,6 +1258,8 @@ if (has('git') && a[0] === 'run') {
     if (!job) {
       if (m.type !== 'run.v2') process.exit(12);
       job = m;
+      const skillTree = a.find(x => x.endsWith(':/skills:ro')).slice(0, -':/skills:ro'.length);
+      if (job.skillCatalog.length !== 1 || job.skillCatalog[0]?.description !== 'Demo workflow' || JSON.stringify(job.skillCatalog).includes('PINNED BODY') || !fs.readFileSync(skillTree + '/demo-skill/SKILL.md','utf8').includes('PINNED BODY')) process.exit(23);
       if (job.systemPrompt !== 'LOCAL DEFAULT\\n\\nLOCAL ADDENDUM') process.exit(13);
       if (job.credentials['openai-codex'].token !== (job.continueRun ? 'fresh-token' : 'secret-fixture-token')) process.exit(3);
       if (job.orchestrator.thinkingLevel !== 'high' || job.orchestrator.model.modelId !== 'gpt-6.2-sol' || job.projectNotes !== 'PINNED PROJECT NOTES' || job.orchestrator.instructions !== 'PINNED INSTRUCTIONS' || job.orchestrator.tools.includes('restart')) process.exit(10);
@@ -1317,6 +1366,12 @@ if (has('git') && a[0] === 'run') {
 	assert.ok(!fs.existsSync(db));
 	fs.writeFileSync(db, id);
 
+	const pinnedSkill = join(runPath, "skill-snapshot/skills/demo-skill/SKILL.md");
+	fs.renameSync(pinnedSkill, `${pinnedSkill}.missing`);
+	const beforeCorrupt = snapshot();
+	fail(["continue", id, "refuse corrupt skill"], /skill snapshot/);
+	assert.deepEqual(snapshot(), beforeCorrupt);
+	fs.renameSync(`${pinnedSkill}.missing`, pinnedSkill);
 	const pinned = join(runPath, "action-snapshot");
 	for (const entry of fs.readdirSync(pinned, { recursive: true, withFileTypes: true }))
 		if (entry.isFile()) assert.ok(!read(join(entry.parentPath, entry.name)).includes("secret-fixture-token"));

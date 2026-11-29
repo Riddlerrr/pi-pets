@@ -23,12 +23,21 @@ export interface AgentRuntimeSpec {
 	thinkingLevel?: ModelThinkingLevel;
 	maxTurns?: number;
 }
+export interface SkillEntry {
+	name: string;
+	description: string;
+	source: string;
+	hidden: boolean;
+}
+export const validSkillName = (name: string) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+
 interface ActionFields {
 	project: string;
 	systemPrompt: string;
 	projectNotes: string | null;
 	services: string[];
 	contextFiles: string[];
+	skillCatalog?: SkillEntry[];
 	prompt: string;
 	requestId: string;
 	continueRun: boolean;
@@ -170,6 +179,23 @@ function assertJob(m: unknown): asserts m is Job {
 		if (typeof m.systemPrompt !== "string") invalid("run.systemPrompt");
 		if (m.projectNotes !== null && typeof m.projectNotes !== "string") invalid("run.projectNotes");
 		if (!strings(m.services)) invalid("run.services");
+		if (
+			m.skillCatalog !== undefined &&
+			(!Array.isArray(m.skillCatalog) ||
+				m.skillCatalog.length > 64 ||
+				!m.skillCatalog.every(
+					(e) =>
+						record(e) &&
+						typeof e.name === "string" &&
+						validSkillName(e.name) &&
+						typeof e.description === "string" &&
+						e.description.length <= 1024 &&
+						typeof e.hidden === "boolean" &&
+						typeof e.source === "string" &&
+						["action", "project", "global", ".pi/skills", ".agents/skills"].includes(e.source),
+				))
+		)
+			invalid("run.skillCatalog");
 		if (!strings(m.contextFiles)) invalid("run.contextFiles");
 		if (typeof m.continueRun !== "boolean") invalid("run.continueRun");
 		if (!map(m.agents, spec)) invalid("run.agents");

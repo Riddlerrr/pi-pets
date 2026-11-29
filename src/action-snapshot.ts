@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { join, relative } from "node:path";
 import type { LoadedAction } from "./actions.ts";
 import { ASSETS, ROOT, read } from "./platform.ts";
-
-const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+import { type OperatorSkills, pinOperatorSkills } from "./skills.ts";
+import { digest, treeHash } from "./snapshot-tree.ts";
 
 type Snapshot = Pick<
 	LoadedAction,
@@ -14,28 +13,8 @@ type Snapshot = Pick<
 	systemPrompt?: string; // Absent in runs created before operator prompts.
 	projectNotes: string | null;
 	treeHash: string;
+	skills?: OperatorSkills; // Absent in runs created before skill discovery.
 };
-
-// Hash the same entries and bytes that we copy, including empty directories.
-function treeHash(dir: string, copyTo?: string): string {
-	if (!fs.lstatSync(dir).isDirectory()) throw Error(`Not a directory: ${dir}`);
-	if (copyTo) fs.mkdirSync(copyTo, { mode: 0o700 });
-	const entries = fs
-		.readdirSync(dir)
-		.sort()
-		.map((name) => {
-			const path = join(dir, name);
-			const target = copyTo && join(copyTo, name);
-			const stat = fs.lstatSync(path);
-			if (stat.isDirectory()) return [name, "dir", treeHash(path, target)];
-			if (!stat.isFile()) throw Error(`Unsupported action entry: ${path}`);
-			const mode = target ? (stat.mode & 0o111 ? 0o500 : 0o400) : stat.mode & 0o7777;
-			const bytes = fs.readFileSync(path);
-			if (target) fs.writeFileSync(target, bytes, { mode, flag: "wx" });
-			return [name, mode, digest(bytes)];
-		});
-	return digest(JSON.stringify(entries));
-}
 
 function operatorPrompt(name: string): string | undefined {
 	const path = join(ROOT, name);
@@ -69,6 +48,7 @@ export function saveActionSnapshot(runDir: string, action: LoadedAction, project
 		stageContext,
 		hooks,
 		treeHash: treeHash(action.dir, join(dir, "action")),
+		skills: pinOperatorSkills(dir, projectDir, ROOT, action.manifest.repoSkills ?? true),
 		systemPrompt: [
 			operatorPrompt("SYSTEM.md") ?? read(join(ASSETS, "prompts/SYSTEM.md")).trim(),
 			operatorPrompt("APPEND_SYSTEM.md"),
@@ -95,6 +75,8 @@ export function readActionSnapshot(runDir: string, expected: string | undefined)
 		if (snapshot.version !== 2) throw Error("unsupported version; start a new run");
 		const actionDir = join(dir, "action");
 		if (treeHash(actionDir) !== snapshot.treeHash) throw Error("action tree checksum mismatch");
+		if (snapshot.skills && treeHash(join(dir, "skills")) !== snapshot.skills.digest)
+			throw Error("operator skills checksum mismatch");
 		for (const name of ["prepare", "after"] as const) {
 			const hook = snapshot.hooks[name];
 			if (hook) {

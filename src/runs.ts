@@ -11,6 +11,7 @@ import { executeAgentContainer } from "./agent-rpc.ts";
 import { removeOrphanAgent } from "./container.ts";
 import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, touch, tryLock } from "./platform.ts";
 import { needsSession, type Phase, pendingEffect, readState, saveState, tryReadState } from "./run-state.ts";
+import { finalizeSkills, readSkills } from "./skills.ts";
 import { exportAccessLease, parseModelSpec, resolveModels } from "./system.ts";
 import { composeKey, type RpcPolicy, TaskEnv, validateCompose } from "./tasks.ts";
 import { getProject } from "./workspace.ts";
@@ -197,6 +198,12 @@ function requireSession(id: string) {
 		throw Error(`Session database missing for run ${id}: ${db}; refusing to start without its history`);
 }
 
+function verifySnapshots(dir: string, cfg: ReturnType<typeof readState>) {
+	const action = readActionSnapshot(dir, cfg.actionDigest);
+	const catalog = action.skills && cfg.phase !== "checkout" ? readSkills(dir, cfg.skillDigest) : undefined;
+	return { action, catalog };
+}
+
 export async function launchResume(id: string, retryHook = false): Promise<string> {
 	const dir = runDir(id);
 	if (!fs.existsSync(dir)) throw Error(`Unknown run: ${id}`);
@@ -205,7 +212,7 @@ export async function launchResume(id: string, retryHook = false): Promise<strin
 		if (!tryLock(fd)) throw Error(`Run ${id} is currently active; use 'pistick follow ${id}'`);
 		const cfg = readState(dir);
 		if (cfg.exitCode === 0) throw Error("Run already completed; use 'pistick continue' for follow-up instructions");
-		readActionSnapshot(dir, cfg.actionDigest);
+		verifySnapshots(dir, cfg);
 		if (needsSession(cfg)) requireSession(id);
 		const effect = pendingEffect(cfg.phase);
 		if (effect && !retryHook)
@@ -229,8 +236,7 @@ export async function launchContinue(id: string, promptText: string, keepUp?: bo
 	try {
 		if (!tryLock(fd)) throw Error(`Run ${id} is currently active; wait for it to finish first`);
 		const cfg = readState(dir);
-		if (!readActionSnapshot(dir, cfg.actionDigest).orchestrator)
-			throw Error("Cannot continue a run without an orchestrator");
+		if (!verifySnapshots(dir, cfg).action.orchestrator) throw Error("Cannot continue a run without an orchestrator");
 		const project = getProject(cfg.project);
 		const task = new TaskEnv(id, project.name);
 		if (!fs.existsSync(task.repo)) throw Error(`Workspace for run ${id} is no longer present`);
@@ -282,7 +288,9 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 		saveState(dir, cfg);
 	};
 	const project = getProject(cfg.project);
-	const action = readActionSnapshot(dir, cfg.actionDigest);
+	const snapshots = verifySnapshots(dir, cfg);
+	const { action } = snapshots;
+	let catalog = snapshots.catalog;
 	const task = new TaskEnv(id, project.name);
 	let code = 1;
 	let stackStartAttempted = false;
@@ -291,6 +299,10 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 		if (cfg.phase === "checkout") {
 			status(dir, `Preparing isolated workspace for ${project.name}…`);
 			cfg.baseHead = task.prepareWorkspace(project, cfg.ref).baseHead;
+			if (action.skills) {
+				cfg.skillDigest = finalizeSkills(dir, task.repo, cfg.baseHead, action.skills);
+				catalog = readSkills(dir, cfg.skillDigest);
+			}
 			advance("prepare");
 		}
 		if (cfg.phase === "prepare" || cfg.phase === "preparing-hook") {
@@ -315,7 +327,8 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 			advance("setup");
 		}
 		if (cfg.phase !== "stop") {
-			if (cfg.phase === "setup" || !fs.existsSync(task.composeFile)) task.materializeCompose(project.folder);
+			if (cfg.phase === "setup" || !fs.existsSync(task.composeFile))
+				task.materializeCompose(project.folder, !!catalog?.length);
 			stackStartAttempted = true;
 			if (cfg.phase === "setup" || cfg.phase === "setting-up") task.up();
 			else {
@@ -368,6 +381,7 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 				projectNotes: action.projectNotes,
 				services: task.services(),
 				contextFiles: listContextFiles(task.context),
+				skillCatalog: catalog,
 				orchestrator: action.orchestrator && payload(action.orchestrator),
 				agents: Object.fromEntries(Object.entries(action.agents).map(([name, spec]) => [name, payload(spec)])),
 				stageContext: action.stageContext,

@@ -52,7 +52,10 @@ cat > "$HOME/.pi/agent/models-store.json" <<'JSON'
 JSON
 cp test/integration/model.mjs "$tmp/repo/"
 git -C "$tmp/repo" init -q
-git -C "$tmp/repo" add model.mjs
+mkdir -p "$tmp/repo/.pi/skills/recover/reference"
+printf '%s\n' '---' 'name: recover' 'description: Check recovery.' '---' 'Read reference/check.txt.' > "$tmp/repo/.pi/skills/recover/SKILL.md"
+printf 'pinned' > "$tmp/repo/.pi/skills/recover/reference/check.txt"
+git -C "$tmp/repo" add model.mjs .pi/skills
 git -C "$tmp/repo" -c user.name=Fixture -c user.email=fixture@localhost commit -qm fixture
 "$cli" create project demo --repo "$tmp/repo"
 project="$PI_STICK_DEV_HOME/projects/demo"
@@ -93,6 +96,17 @@ interrupt() {
   local agent worker
   agent=$(docker ps --filter "label=pi-stick.run=$id" --format '{{.Names}}')
   [[ $agent == "pi-stick-agent-$id" ]]
+  if [[ $step == B ]]; then
+    docker exec "$agent" node --input-type=module -e '
+      import assert from "node:assert/strict"; import fs from "node:fs";
+      import {createPathResolver} from "/app/runtime/paths.ts";
+      const path = "/skills/recover/reference/check.txt", resolve = createPathResolver();
+      assert.equal(fs.readFileSync(resolve(path, {}, false), "utf8"), "pinned");
+      assert.throws(() => resolve(path, {}, true), /read-only/);
+      assert.throws(() => resolve("/skills/../sessions", {}, false), /escapes/);
+      assert.throws(() => fs.writeFileSync("/skills/unexpected", ""), {code:"EROFS"});'
+    docker compose -p "$key" -f "$run/compose.yaml" exec -T runner sh -ec 'test "$(cat /skills/recover/reference/check.txt)" = pinned && ! touch /skills/unexpected'
+  fi
   if [[ $step == follow-up ]]; then
     worker=$(pgrep -f " _worker $id( --continue)?$")
     [[ $worker =~ ^[0-9]+$ && /proc/$worker/fd/3 -ef $run/lock ]]
