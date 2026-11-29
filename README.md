@@ -32,7 +32,7 @@ Requires Linux, Git, util-linux `flock`, Docker with Compose/Buildx, and Pi (`pi
 
 Run `./scripts/install.sh` as your normal user (no sudo). Choose a **new directory** (default: `~/pi-stick`). The installer verifies the Linux release archive for your architecture, puts the CLI and its `share/` files in `releases/<version>/`, and creates `~/.local/bin/pistick` to launch `current/pistick`. Legacy flat installs are not migrated: move the old launcher and installation aside yourself and preserve your settings, projects, actions, and state.
 
-Run `pistick update` to install a newer stable GitHub release without prompting. The command verifies the exact archive digest and version before switching `current`. Finish active tasks first. Settings, projects, actions and run history stay in place; keep custom files outside `releases/`. Older release directories are left in place. Source, npm, unpacked and dev installs must be updated manually.
+Run `pistick update` to install a newer stable GitHub release without prompting. The command verifies the exact archive digest and version before switching `current`. If a task is active, `update` exits before contacting GitHub or Docker. Settings, projects, actions and run history stay in place; keep custom files outside `releases/`. Older release directories are left in place. Source, npm, unpacked and dev installs must be updated manually.
 
 Even when the CLI is already current, `update` checks the agent image and rebuilds it if needed. If Docker is unavailable or the build fails, the CLI stays current and `update` exits successfully with a warning. Retry with `pistick containers build` before starting a task.
 

@@ -16,6 +16,7 @@ export ARCHIVE="$tmp/release.tar.gz" META="$tmp/meta" LOG="$tmp/calls"
 cat > "$tmp/bin/curl" <<'SH'
 #!/usr/bin/env bash
 set -eu
+echo "curl $*" >> "$LOG"
 case "$*" in
   *releases/latest/download/*.sha256*) sha256sum "$ARCHIVE" > "${!#}" ;;
   *releases/latest/download/*) cp "$ARCHIVE" "${!#}" ;;
@@ -52,6 +53,11 @@ metadata() {
 }
 metadata "$version"
 : > "$LOG"
+run="$app/state/runs/11111111111111111111111111111111"
+mkdir "$run"
+if flock "$run/lock" "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'active task runs' "$tmp/log"
+test ! -s "$LOG"
 "$cli" update > "$tmp/log" 2>&1
 grep -F 'no newer stable release' "$tmp/log"
 grep -F 'Warning:' "$tmp/log"
@@ -72,10 +78,6 @@ metadata "$next"
 if "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
 grep -F 'do not match the release tag' "$tmp/log"
 test "$("$cli" version)" = "$version"
-run="$app/state/runs/11111111111111111111111111111111"
-mkdir "$run"
-if flock "$run/lock" "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
-grep -F 'active task runs' "$tmp/log"
 # Make the candidate distinguishable: only the activated CLI says its image already matches.
 printf '#!/bin/sh\ncase "$*" in version) echo %s;; "containers status") test ! -f "$HOME/docker-offline" || exit 1; echo "new image matches";; *) exit 1;; esac\n' "$next" > "$tmp/pi-stick/pistick"
 printf '{"version":"%s"}\n' "$next" > "$tmp/pi-stick/share/package.json"

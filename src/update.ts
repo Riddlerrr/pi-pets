@@ -44,6 +44,7 @@ function reconcileImage(binary: string) {
 
 export async function update() {
 	await withReleaseLock(false, () => {
+		if (activeRunIds().length) throw Error("Wait for active task runs to finish before updating.");
 		const repo = "Riddlerrr/pi-stick";
 		const metadata = JSON.parse(
 			output([...curl, "--max-time", "60", `https://api.github.com/repos/${repo}/releases/latest`]),
@@ -66,7 +67,6 @@ export async function update() {
 		if (changed === -1 || before[changed] > after[changed]) {
 			console.log(`pi-stick ${pkg.version}: no newer stable release.`);
 		} else {
-			if (activeRunIds().length) throw Error("Wait for active task runs to finish before updating.");
 			const name = `pi-stick-linux-${process.arch}.tar.gz`;
 			const digest = metadata.assets?.find((asset: { name: string }) => asset.name === name)?.digest;
 			if (typeof digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(digest))
