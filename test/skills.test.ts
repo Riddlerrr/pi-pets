@@ -102,6 +102,30 @@ test("run skills use the selected commit and the highest-priority whole bundle",
 	);
 });
 
+test("invalid repository names produce one safe diagnostic per SKILL.md and no bundle", (t) => {
+	const { run, snapshot, project, home, repo, bundle, git } = fixture(t);
+	const base = join(repo, ".agents");
+	for (const name of ["db_review", "DB-Review", "unsafe\nname"]) {
+		fs.writeFileSync(join(bundle(base, name), "reference.txt"), "reference");
+	}
+	const nested = join(base, "skills/Not-A-Bundle/nested");
+	fs.mkdirSync(nested, { recursive: true });
+	fs.writeFileSync(join(nested, "SKILL.md"), "not a skill");
+	git("add", ".");
+	git("commit", "-qm", "invalid names");
+	const pinned = pinOperatorSkills(snapshot, project, home, true);
+	const { catalog, diagnostics } = readSkills(run, finalizeSkills(run, repo, git("rev-parse", "HEAD"), pinned));
+	assert.deepEqual(catalog, []);
+	assert.deepEqual(
+		diagnostics?.map((d) => [d.path, d.reason]).sort(),
+		["<invalid name>", "DB-Review", "db_review"].map((name) => [
+			`.agents/skills/${name}/SKILL.md`,
+			"invalid skill directory name",
+		]),
+	);
+	assert.deepEqual(fs.readdirSync(join(run, "skill-snapshot/skills")), []);
+});
+
 test("frontmatter accepts a BOM, common newlines and an omitted name, but not a mismatched name", (t) => {
 	const { run, snapshot, home, project, bundle } = fixture(t);
 	for (const [name, newline] of [

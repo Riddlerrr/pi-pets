@@ -155,7 +155,14 @@ function importRepoSkills(
 			const path = row.slice(tab + 1);
 			if (!path.startsWith(`${root}/`)) continue;
 			const [name, ...parts] = path.slice(root.length + 1).split("/");
-			if (!validSkillName(name) || !parts.length) continue;
+			if (!validSkillName(name)) {
+				if (parts.length === 1 && parts[0] === "SKILL.md") {
+					const label = /^[ -~]{1,128}$/.test(name) ? name : "<invalid name>";
+					skipped(diagnostics, origin(root, label), "invalid skill directory name");
+				}
+				continue;
+			}
+			if (!parts.length) continue;
 			if (!bundles.has(name)) bundles.set(name, []);
 			bundles.get(name)!.push({ path: parts.join("/"), oid, mode, size: Number(size) });
 		}
