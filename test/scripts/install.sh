@@ -36,6 +36,14 @@ else
 fi
 chmod +x "$tmp/pi-stick/pistick"
 pack
+ln -s "$HOME/missing" "$HOME/dangling"
+: > "$LOG"
+for invalid in "$cli" "$cli/data" "$HOME/.local/bin" "$HOME/.local" "$HOME/dangling///"; do
+  if install_with "$invalid\nn\n"; then exit 1; fi
+  test ! -s "$LOG"
+  test ! -e "$HOME/.local"
+  test ! -e "$HOME/missing"
+done
 install_with "$app\nn\n"
 test "$(readlink "$app/current")" = "releases/$version"
 test "$("$cli" version)" = "$version"

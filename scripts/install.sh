@@ -18,9 +18,13 @@ IFS= read -r app || die "No input received."
 app=${app:-"$default"}
 [[ $app == '~/'* ]] && app="$HOME/${app:2}"
 [[ $app == /* ]] || die "Enter an absolute path or ~/path."
+while [[ $app != / && $app == */ ]]; do app=${app%/}; done
 [[ ! -L $app ]] || die "Choose a new directory: $app"
 app=$(realpath -m -- "$app")
-[[ ! -e $app ]] || die "Choose a new directory: $app"
+[[ ! -e $app && ! -L $app ]] || die "Choose a new directory: $app"
+launcher_path=$(realpath -m -- "$launcher")
+[[ $app != "$launcher_path" && $app != "$launcher_path/"* && $launcher_path != "$app/"* ]] ||
+  die "App directory overlaps launcher path: $launcher"
 
 asset="pi-stick-linux-$arch.tar.gz"
 base=https://github.com/Riddlerrr/pi-stick/releases/latest/download
