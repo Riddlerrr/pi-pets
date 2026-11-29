@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-11-29
 
-- Action agents discover skills from the action, operator project, pi-stick home, and selected Git commit. Repository skills are **on by default**; set `"repoSkills": false` for actions that should not advertise repository guidance (for example, external PR review). Rebuild the agent image after upgrading. Existing runs keep their original skills.
+- Action agents discover skills from the action, operator project, pi-stick home, and selected Git commit. Repository skills are **on by default**; set `"repoSkills": false` for actions that should not advertise repository guidance (for example, external PR review). Use `requiredSkills` to include a pinned skill in an individual agent’s instructions, and `pistick show RUN_ID` to see which skills were selected or skipped. Existing runs keep their original skills.
+
+- Host agents can use the shipped `share/skills/pi-stick/SKILL.md` for CLI guidance. `pistick create project` prints the path to the project setup skill.
+
+- Projects can provide a trusted `prepare-runner-build` hook to stage the runner’s Docker build context from the selected task checkout.
 
 - Updated the agent runtime from [Pi 1.6.1 to 1.7.0](https://github.com/earendil-works/pi/releases/tag/v1.7.0). Copilot preserves reasoning across turns on its OpenAI Completions models, and Bedrock honors the selected thinking level for Kimi K3.1 and GLM 5.3. Check actions pinned to retired model IDs (for example, Qwen Token Plan Individual’s `qwen4-max-preview` is now `qwen4-max`). Rebuild with `pistick containers build`; this does not update the host Pi CLI.
 
