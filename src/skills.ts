@@ -9,9 +9,24 @@ const MAX_FILES = 512;
 const MAX_BYTES = 16 * 1024 * 1024;
 const MAX_MARKDOWN = 128 * 1024;
 
-export interface OperatorSkills {
-	repoSkills: boolean;
+type Diagnostic = { path: string; reason: string; winner?: string };
+interface SkillResolution {
 	catalog: SkillEntry[];
+	diagnostics?: Diagnostic[]; // Older snapshots recorded only the catalog.
+}
+
+function origin(source: string, name: string) {
+	return `${source.startsWith(".") ? source : `${source}:skills`}/${name}/SKILL.md`;
+}
+
+function skipped(diagnostics: Diagnostic[], path: string, reason: string, winner?: SkillEntry) {
+	const winningPath = winner && origin(winner.source, winner.name);
+	diagnostics.push({ path, reason, winner: winningPath });
+	console.warn(`Skipping ${path}: ${reason}${winningPath ? ` (${winningPath} wins)` : ""}`);
+}
+
+export interface OperatorSkills extends SkillResolution {
+	repoSkills: boolean;
 	digest: string;
 }
 
@@ -29,15 +44,20 @@ function metadata(text: string, name: string, source: string): SkillEntry {
 			const block = [];
 			while (i + 1 < lines.length && /^(?:\s|$)/.test(lines[i + 1])) block.push(lines[++i].trim());
 			value = block.join(" ").trim();
-		} else if (value.startsWith('"')) value = JSON.parse(value);
-		else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1).replaceAll("''", "'");
+		} else if (value.startsWith('"')) {
+			try {
+				value = JSON.parse(value);
+			} catch {
+				throw Error(`invalid quoted ${match[1]}`);
+			}
+		} else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1).replaceAll("''", "'");
 		if (fields.has(match[1])) throw Error(`duplicate ${match[1]}`);
 		fields.set(match[1], value);
 	}
 	const description = fields.get("description");
 	if (!validSkillName(name) || fields.get("name") !== name) throw Error("invalid or mismatched skill name");
-	if (!description?.trim() || description.length > 1024 || /[\p{C}]/u.test(description))
-		throw Error("invalid description");
+	if (!description?.trim()) throw Error("missing description");
+	if (description.length > 1024 || /[\p{C}]/u.test(description)) throw Error("invalid description");
 	const disabled = fields.get("disable-model-invocation");
 	if (disabled !== undefined && disabled !== "true" && disabled !== "false")
 		throw Error("invalid disable-model-invocation");
@@ -53,6 +73,7 @@ export function pinOperatorSkills(
 	const dest = join(snapshot, "skills");
 	fs.mkdirSync(dest, { mode: 0o700 });
 	const entries = new Map<string, SkillEntry>();
+	const diagnostics: Diagnostic[] = [];
 	for (const [source, base] of [
 		["action", join(snapshot, "action")],
 		["project", project],
@@ -74,7 +95,7 @@ export function pinOperatorSkills(
 			if (!file) continue;
 			const winner = entries.get(name);
 			if (winner) {
-				console.warn(`Skipping ${path}: ${winner.source} skill wins`);
+				skipped(diagnostics, origin(source, name), "name collision", winner);
 				continue;
 			}
 			try {
@@ -87,10 +108,16 @@ export function pinOperatorSkills(
 			}
 		}
 	}
-	return { repoSkills, catalog: [...entries.values()], digest: treeHash(dest) };
+	return { repoSkills, catalog: [...entries.values()], diagnostics, digest: treeHash(dest) };
 }
 
-function importRepoSkills(repo: string, head: string, dest: string, entries: Map<string, SkillEntry>) {
+function importRepoSkills(
+	repo: string,
+	head: string,
+	dest: string,
+	entries: Map<string, SkillEntry>,
+	diagnostics: Diagnostic[],
+) {
 	const git = gitCommand(repo);
 	let files = 0,
 		bytes = 0;
@@ -100,12 +127,12 @@ function importRepoSkills(repo: string, head: string, dest: string, entries: Map
 			listing = command([...git, "ls-tree", "-rlz", head, "--", `${root}/`], { maxBuffer: 256 * 1024 });
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code !== "ENOBUFS") throw err;
-			console.warn(`Skipping ${root}: skill listing too large`);
+			skipped(diagnostics, root, "skill listing too large");
 			continue;
 		}
 		const rows = listing.toString().split("\0").filter(Boolean);
 		if (rows.length > MAX_FILES) {
-			console.warn(`Skipping ${root}: too many skill files`);
+			skipped(diagnostics, root, "too many skill files");
 			continue;
 		}
 		const bundles = new Map<string, { path: string; oid: string; mode: string; size: number }[]>();
@@ -124,7 +151,7 @@ function importRepoSkills(repo: string, head: string, dest: string, entries: Map
 			if (!md) continue;
 			const winner = entries.get(name);
 			if (winner) {
-				console.warn(`Skipping ${root}/${name}: ${winner.source} skill wins`);
+				skipped(diagnostics, origin(root, name), "name collision", winner);
 				continue;
 			}
 			const length = members.reduce((n, m) => n + m.size, 0);
@@ -142,7 +169,7 @@ function importRepoSkills(repo: string, head: string, dest: string, entries: Map
 							.some((p) => !p || p === "." || p === ".." || p === ".git" || /[\p{C}\uFFFD]/u.test(p)),
 				)
 			) {
-				console.warn(`Skipping ${root}/${name}: unsafe entry or skill limit exceeded`);
+				skipped(diagnostics, origin(root, name), "unsafe entry or skill limit exceeded");
 				continue;
 			}
 			const blob = (oid: string) => command([...git, "cat-file", "blob", oid], { maxBuffer: MAX_BYTES });
@@ -150,8 +177,12 @@ function importRepoSkills(repo: string, head: string, dest: string, entries: Map
 			let entry: SkillEntry;
 			try {
 				entry = metadata(markdown.toString(), name, root);
-			} catch {
-				console.warn(`Skipping ${root}/${name}: invalid SKILL.md frontmatter`);
+			} catch (err) {
+				skipped(
+					diagnostics,
+					origin(root, name),
+					err instanceof Error ? err.message : "invalid SKILL.md frontmatter",
+				);
 				continue;
 			}
 			for (const m of members) {
@@ -177,14 +208,15 @@ export function finalizeSkills(runDir: string, repo: string, head: string, pinne
 	const dest = join(dir, "skills");
 	treeHash(join(runDir, "action-snapshot", "skills"), dest);
 	const entries = new Map(pinned.catalog.map((e) => [e.name, e]));
-	if (pinned.repoSkills) importRepoSkills(repo, head, dest, entries);
+	const diagnostics = [...(pinned.diagnostics ?? [])];
+	if (pinned.repoSkills) importRepoSkills(repo, head, dest, entries, diagnostics);
 	const catalog = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
-	fs.writeFileSync(join(dir, "catalog.json"), JSON.stringify({ head, catalog }), { mode: 0o400 });
+	fs.writeFileSync(join(dir, "catalog.json"), JSON.stringify({ head, catalog, diagnostics }), { mode: 0o400 });
 	return treeHash(dir);
 }
 
-export function readSkills(runDir: string, expected?: string): SkillEntry[] {
+export function readSkills(runDir: string, expected?: string): SkillResolution {
 	const dir = join(runDir, "skill-snapshot");
 	if (!expected || treeHash(dir) !== expected) throw Error("Invalid skill snapshot: checksum mismatch");
-	return JSON.parse(fs.readFileSync(join(dir, "catalog.json"), "utf8")).catalog;
+	return JSON.parse(fs.readFileSync(join(dir, "catalog.json"), "utf8"));
 }

@@ -1401,7 +1401,7 @@ if (has('git') && a[0] === 'run') {
 	assert.match(ok(["projects"]), /demo {2}.*projects\/demo/);
 	assert.match(
 		ok(["show", id.slice(0, 8)]),
-		/Status: interrupted\nTurn: 2\nPhase: agent[\s\S]*Session usage: .*totalTokens[\s\S]*Report \(turn 1\):\nInitial report/,
+		/Status: interrupted\nTurn: 2\nPhase: agent[\s\S]*Pinned skills: 1\n {2}demo-skill — \.pi\/skills[\s\S]*Session usage: .*totalTokens[\s\S]*Report \(turn 1\):\nInitial report/,
 	);
 	const beforeStart = read(dockerLog);
 	assert.equal(invoke(["resume", id]).status, 1);

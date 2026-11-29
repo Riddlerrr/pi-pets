@@ -200,7 +200,7 @@ function requireSession(id: string) {
 
 function verifySnapshots(dir: string, cfg: ReturnType<typeof readState>) {
 	const action = readActionSnapshot(dir, cfg.actionDigest);
-	const catalog = action.skills && cfg.phase !== "checkout" ? readSkills(dir, cfg.skillDigest) : undefined;
+	const catalog = action.skills && cfg.phase !== "checkout" ? readSkills(dir, cfg.skillDigest).catalog : undefined;
 	return { action, catalog };
 }
 
@@ -301,7 +301,7 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 			cfg.baseHead = task.prepareWorkspace(project, cfg.ref).baseHead;
 			if (action.skills) {
 				cfg.skillDigest = finalizeSkills(dir, task.repo, cfg.baseHead, action.skills);
-				catalog = readSkills(dir, cfg.skillDigest);
+				catalog = readSkills(dir, cfg.skillDigest).catalog;
 			}
 			advance("prepare");
 		}
@@ -533,6 +533,17 @@ export function showRun(id: string) {
 	console.log(
 		`Run: ${id}\nProject: ${state.project}\nAction: ${state.action}\nStatus: ${runStatus(dir, state)}\nTurn: ${state.turn}\nPhase: ${state.phase}`,
 	);
+	if (state.skillDigest) {
+		try {
+			const { catalog, diagnostics } = readSkills(dir, state.skillDigest);
+			console.log(`Pinned skills: ${catalog.length}`);
+			for (const e of catalog) console.log(`  ${e.name} — ${e.source}${e.hidden ? " (hidden)" : ""}`);
+			for (const d of diagnostics ?? [])
+				console.log(`  Skipped ${d.path}: ${d.reason}${d.winner ? `; ${d.winner} wins` : ""}`);
+		} catch {
+			console.log("Pinned skills: unavailable (invalid skill snapshot)");
+		}
+	}
 	console.log("Session usage:", state.usage ? JSON.stringify(state.usage) : "not recorded");
 	const latest = join(dir, "latest");
 	if (!fs.lstatSync(latest, { throwIfNoEntry: false })) return console.log("No published report.");

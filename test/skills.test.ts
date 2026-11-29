@@ -69,7 +69,10 @@ test("run skills use the selected commit and the highest-priority whole bundle",
 	const pinned = pinOperatorSkills(snapshot, project, home, true);
 	fs.rmSync(join(home, "skills"), { recursive: true });
 	const digest = finalizeSkills(run, repo, old, pinned);
-	const catalog = readSkills(run, digest);
+	const { catalog, diagnostics } = readSkills(run, digest);
+	assert.ok(diagnostics?.some((d) => d.path === ".pi/skills/invalid/SKILL.md" && d.reason === "missing description"));
+	for (const path of ["global:skills/review/SKILL.md", ".pi/skills/review/SKILL.md"])
+		assert.ok(diagnostics?.some((d) => d.path === path && d.winner === "action:skills/review/SKILL.md"));
 	const text = JSON.stringify(catalog);
 	assert.deepEqual(
 		catalog.filter((e) => !e.hidden).map((e) => [e.name, e.source]),
@@ -112,7 +115,7 @@ test("malformed operator bundles fail with the source path; linked roots cannot 
 	const { snapshot, home, project, bundle } = fixture(t);
 	bundle(home, "bad", "");
 	const pin = () => pinOperatorSkills(snapshot, project, home, true);
-	assert.throws(pin, /bad\/SKILL.md: invalid description/);
+	assert.throws(pin, /bad\/SKILL.md: missing description/);
 	fs.rmSync(join(snapshot, "skills"), { recursive: true });
 	fs.symlinkSync(join(home, "skills"), join(project, "skills"));
 	assert.throws(pin, /Expected a skills directory/);
