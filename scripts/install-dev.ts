@@ -127,18 +127,23 @@ async function main() {
 		throw Error(`Refusing to use unsafe dev directory path: ${dir}`);
 	const settings = join(dir, "settings.json");
 	const marker = join(dir, ".pi-stick-dev");
-	const known = ["actions", "projects", "state", "settings.json", ".pi-stick-dev"];
+	const files = ["settings.json", ".pi-stick-dev", "SYSTEM.md", "APPEND_SYSTEM.md"];
+	const known = ["actions", "projects", "state", "skills", ...files];
 	if (stat(dir)) {
 		for (const name of [...known, "state/runs"]) {
 			const path = join(dir, name);
 			rejectLink(path);
 			const entry = stat(path);
-			if (entry && !(name === ".pi-stick-dev" || name === "settings.json" ? entry.isFile() : entry.isDirectory()))
+			if (entry && !(files.includes(name) ? entry.isFile() : entry.isDirectory()))
 				throw Error(`Unexpected dev directory entry: ${path}`);
 		}
-		if (!stat(marker)?.isFile() && fs.readdirSync(dir).some((entry) => !known.includes(entry)))
+		const entries = fs.readdirSync(dir);
+		const marked = !!stat(marker);
+		if (!marked && entries.some((entry) => !known.includes(entry)))
 			throw Error(`Not a recognized pi-stick dev directory: ${dir}. Choose a new path.`);
 		if (values.fresh || (!values.yes && (await confirm(`Wipe ${dir} and reinstall from scratch?`, false)))) {
+			if (entries.length && !marked && !stat(join(dir, "state/runs")))
+				throw Error(`Refusing to wipe ${dir}: missing .pi-stick-dev marker or state/runs directory.`);
 			teardown(dir);
 			fs.rmSync(dir, { recursive: true });
 			console.log(`Removed existing dev directory: ${dir}`);

@@ -2036,6 +2036,31 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	const runScript = (args: string[], input?: string) =>
 		spawnSync("bash", [script, ...args], { env, cwd: repoRoot, encoding: "utf8", input });
 
+	const unmarked = join(tmp, "unmarked");
+	fs.mkdirSync(unmarked);
+	const prompt = join(unmarked, "SYSTEM.md");
+	fs.writeFileSync(prompt, "keep this");
+	const install = (...args: string[]) => runScript(["--dir", unmarked, "--no-build", "--yes", ...args]);
+	assert.match(install("--fresh").stderr, /Refusing to wipe/);
+	assert.equal(read(prompt), "keep this");
+	fs.mkdirSync(join(unmarked, "state/runs"), { recursive: true });
+	fs.mkdirSync(join(unmarked, "skills"));
+	const append = join(unmarked, "APPEND_SYSTEM.md");
+	fs.symlinkSync(prompt, append);
+	assert.match(install().stderr, /symlink/);
+	fs.unlinkSync(append);
+	fs.writeFileSync(append, "keep this too");
+	assert.equal(install().status, 0);
+	assert.equal(read(append), "keep this too");
+	fs.rmSync(join(unmarked, "skills"), { recursive: true });
+	fs.writeFileSync(join(unmarked, "skills"), "not a directory");
+	assert.match(install("--fresh").stderr, /Unexpected dev directory entry/);
+	fs.unlinkSync(append);
+	fs.symlinkSync(prompt, append);
+	fs.unlinkSync(join(unmarked, "skills"));
+	assert.match(install("--fresh").stderr, /symlink/);
+	assert.equal(read(prompt), "keep this");
+
 	// 1. Initial interactive setup: default path, accept Pi suggested model, skip docker build
 	const devDir = join(tmp, "pi-stick-dev");
 	const first = runScript([], "\n\nn\n");
