@@ -131,6 +131,24 @@ test("frontmatter accepts a BOM, common newlines and an omitted name, but not a 
 	);
 });
 
+test("frontmatter folds wrapped plain descriptions and validates single quotes", (t) => {
+	const { snapshot, home, project, bundle } = fixture(t);
+	const pin = () => pinOperatorSkills(snapshot, project, home, false);
+	for (const bad of ["'unterminated", "'", "'unescaped ' quote'"]) {
+		bundle(home, "review", bad);
+		assert.throws(pin, /invalid quoted description/);
+		fs.rmSync(join(snapshot, "skills"), { recursive: true });
+	}
+	bundle(home, "review", "Review SQL migrations\n  for locking risks.", "disable-model-invocation: true\n");
+	bundle(home, "next", "\n  Review SQL migrations.");
+	bundle(home, "quote", "'Don''t skip indexes.'");
+	assert.deepEqual(Object.fromEntries(pin().catalog.map((e) => [e.name, e.description])), {
+		review: "Review SQL migrations for locking risks.",
+		next: "Review SQL migrations.",
+		quote: "Don't skip indexes.",
+	});
+});
+
 test("required instructions use only pinned bodies, in agent order, within the per-agent budget", (t) => {
 	const { run, snapshot, home, project, bundle } = fixture(t);
 	const a = bundle(home, "one", "metadata-only");

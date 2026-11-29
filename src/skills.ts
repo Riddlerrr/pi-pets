@@ -56,7 +56,14 @@ function metadata(text: string, name: string, source: string): SkillEntry {
 			} catch {
 				throw Error(`invalid quoted ${match[1]}`);
 			}
-		} else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1).replaceAll("''", "'");
+		} else if (value.startsWith("'")) {
+			if (!/^'(?:[^']|'')*'$/.test(value)) throw Error(`invalid quoted ${match[1]}`);
+			value = value.slice(1, -1).replaceAll("''", "'");
+		} else {
+			const parts = [value];
+			while (i + 1 < lines.length && /^ +[^\s#]/.test(lines[i + 1])) parts.push(lines[++i].trim());
+			value = parts.join(" ").trim();
+		}
 		if (fields.has(match[1])) throw Error(`duplicate ${match[1]}`);
 		fields.set(match[1], value);
 	}
