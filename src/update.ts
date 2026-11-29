@@ -97,10 +97,9 @@ export async function update() {
 				const existing = fs.lstatSync(dest, { throwIfNoEntry: false });
 				if (existing) {
 					if (!existing.isDirectory()) throw Error(`Unexpected release path: ${dest}`);
-					run(["diff", "-qr", "--no-dereference", "--", release, dest]);
-					if (output([join(dest, "pistick"), "version"]) !== version)
-						throw Error("Existing release version mismatch");
-				} else fs.renameSync(release, dest);
+					fs.renameSync(dest, join(stage, "old"));
+				}
+				fs.renameSync(release, dest);
 				fs.renameSync(join(stage, "current"), current);
 			} finally {
 				fs.rmSync(stage, { recursive: true, force: true });

@@ -81,6 +81,7 @@ test "$("$cli" version)" = "$version"
 # Make the candidate distinguishable: only the activated CLI says its image already matches.
 printf '#!/bin/sh\ncase "$*" in version) echo %s;; "containers status") test ! -f "$HOME/docker-offline" || exit 1; echo "new image matches";; *) exit 1;; esac\n' "$next" > "$tmp/pi-stick/pistick"
 printf '{"version":"%s"}\n' "$next" > "$tmp/pi-stick/share/package.json"
+chmod +x "$tmp/pi-stick/share/project-template/setup-project"
 pack
 metadata "$next"
 "$cli" update > "$tmp/log" 2>&1
@@ -90,9 +91,11 @@ test "$("$cli" version)" = "$next"
 test "$(readlink "$app/current")" = "releases/$next"
 # Simulate interruption between directory publication and current activation, then a Docker failure.
 ln -sfnT "releases/$version" "$app/current"
+chmod -x "$app/releases/$next/share/project-template/setup-project"
 touch "$HOME/docker-offline"
 "$cli" update > "$tmp/log" 2>&1
 grep -F "Updated pi-stick: $version" "$tmp/log"
 grep -F "Retry: pistick containers build" "$tmp/log"
 test "$("$cli" version)" = "$next"
+test -x "$app/current/share/project-template/setup-project"
 for dir in projects actions state; do test -f "$app/$dir/keep"; done
