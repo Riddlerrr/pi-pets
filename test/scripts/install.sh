@@ -54,6 +54,13 @@ if install_with "$app\nn\n"; then exit 1; fi
 grep -F 'Launcher already exists' "$tmp/log"
 if [[ ${PI_STICK_TEST_BINARY:-} != */pistick ]]; then exit 0; fi
 
+"$cli" create action sample
+test "$(node -p 'require(process.argv[1]).$schema' "$app/actions/sample/action.json")" = '../../current/share/action.schema.json'
+printf '{"projects_dir":"%s"}\n' "$app/releases/workspaces" > "$app/settings.json"
+if "$cli" projects > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'Choose a dedicated projects directory outside pi-stick release assets' "$tmp/log"
+rm "$app/settings.json"
+
 name="pi-stick-linux-$(node -p 'process.arch').tar.gz"
 metadata() {
   printf '{"tag_name":"v%s","draft":false,"prerelease":false,"assets":[{"name":"%s","digest":"sha256:%s"}]}\n' \
@@ -108,4 +115,6 @@ grep -F "Updated pi-stick: $version" "$tmp/log"
 grep -F "Retry: pistick containers build" "$tmp/log"
 test "$("$cli" version)" = "$next"
 test -x "$app/current/share/project-template/setup-project"
+if PI_STICK_HOME="$app" "$app/releases/$version/pistick" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'not the current managed release' "$tmp/log"
 for dir in projects actions state; do test -f "$app/$dir/keep"; done
