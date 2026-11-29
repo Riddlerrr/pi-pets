@@ -158,11 +158,13 @@ export async function launchRun(opts: LaunchRunOptions): Promise<string> {
 		}
 	}
 
-	fs.mkdirSync(task.dir, { recursive: true, mode: 0o700 });
-	touch(join(task.dir, "progress"));
+	fs.mkdirSync(task.dir, { mode: 0o700 });
 	const fd = fs.openSync(runLock(id), "a");
+	let unpublished = false;
 	try {
 		if (!tryLock(fd)) throw Error("Could not acquire run lock");
+		unpublished = true;
+		touch(join(task.dir, "progress"));
 		const actionDigest = saveActionSnapshot(task.dir, action, project.folder);
 		fs.mkdirSync(join(task.dir, "turns"), { mode: 0o700 });
 		for (const name of ["report.md", "outputs"]) fs.symlinkSync(join("latest", name), join(task.dir, name));
@@ -184,7 +186,11 @@ export async function launchRun(opts: LaunchRunOptions): Promise<string> {
 			phase: "checkout",
 			actionDigest,
 		});
+		unpublished = false;
 		await spawnWorker(id, fd);
+	} catch (err) {
+		if (unpublished) fs.rmSync(task.dir, { recursive: true, force: true });
+		throw err;
 	} finally {
 		fs.closeSync(fd);
 	}

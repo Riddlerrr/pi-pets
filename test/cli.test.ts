@@ -934,6 +934,18 @@ test("action validation reports the invalid field before creating a run", (t) =>
 	assert.deepEqual(fs.readdirSync(join(app, "state/runs")), []);
 });
 
+test("invalid operator skills leave no partial run directory", (t) => {
+	const { app, source, ok, fail } = fixture(t);
+	ok(["create", "project", "demo", "--repo", source]);
+	ok(["create", "action", "audit"]);
+	writeJson(join(app, "actions/audit/action.json"), { model: "test/model", orchestrator: {} });
+	const skill = join(app, "projects/demo/skills/broken");
+	fs.mkdirSync(skill, { recursive: true });
+	fs.writeFileSync(join(skill, "SKILL.md"), "---\nname: broken\n---\n");
+	fail(["run", "demo", "audit"], /broken\/SKILL\.md: missing description/);
+	assert.deepEqual(fs.readdirSync(join(app, "state/runs")), []);
+});
+
 test("missing required skills fail before the prepare hook", (t) => {
 	const { app, source, ok, invoke } = fixture(t);
 	ok(["create", "project", "demo", "--repo", source]);
