@@ -35,10 +35,15 @@ export function projectsDir() {
 		within(ROOT, dir) ||
 		within(ASSETS, dir) ||
 		(!checkout && within(dir, ASSETS)) ||
-		[STATE, join(ROOT, "actions"), join(ASSETS, ".git"), join(ASSETS, "project-template")].some((p) => within(dir, p))
+		[
+			STATE,
+			join(ROOT, "actions"),
+			join(ROOT, "skills"),
+			...[".git", "project-template", "skills", "prompts", "runtime"].map((name) => join(ASSETS, name)),
+		].some((p) => within(dir, p))
 	)
 		throw Error(
-			"Choose a dedicated projects directory outside pi-stick release assets, state, actions, template and Git metadata",
+			"Choose a dedicated projects directory outside pi-stick release assets, state, actions, skills, prompts, runtime, template and Git metadata",
 		);
 	return dir;
 }

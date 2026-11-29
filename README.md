@@ -64,6 +64,8 @@ By default workspaces live under `$PI_STICK_HOME/projects/`. To override, create
 }
 ```
 
+Choose a dedicated `projects_dir` outside the operator `skills/` directory and the checkout’s `skills/`, `prompts/`, and `runtime/` directories.
+
 Each project contains `repo/` (your local Git clone), `project.json`, `Dockerfile`, `compose.yaml`, `compose.override.yaml`, `setup-project`, and `AGENTS.md`.
 
 - Edit `compose.yaml`, `Dockerfile`, and `setup-project` so `runner` and any companion services (`web`, `db`, `redis`, etc.) bring up your full local dev environment.

@@ -234,14 +234,26 @@ test("task refs resolve locally first, then fetch from the recorded project sour
 });
 
 test("settings projects_dir validation", (t) => {
-	const { app, source, tmp, ok, fail } = fixture(t);
-	const conf = join(app, "settings.json");
+	const { assets, env, source, tmp, ok, fail } = fixture(t);
+	const home = join(tmp, "data");
+	fs.mkdirSync(home);
+	env.PI_STICK_HOME = home;
+	const conf = join(home, "settings.json");
 	writeJson(conf, { projects_dir: "~/my projects" });
 	ok(["create", "project", "demo", "--repo", source]);
 	assert.ok(fs.existsSync(join(tmp, "my projects/demo/project.json")));
-	for (const value of ["relative", join(app, "state/runs"), join(app, "actions"), tmp]) {
+	for (const value of [
+		"relative",
+		join(home, "state/runs"),
+		join(home, "actions"),
+		join(home, "skills"),
+		join(assets, "skills/nested"),
+		join(assets, "prompts"),
+		join(assets, "runtime/tools"),
+		tmp,
+	]) {
 		writeJson(conf, { projects_dir: value });
-		fail(["create", "project", "other", "--repo", source], /projects directory|absolute path/);
+		fail(["actions", "--project", "other"], /projects directory|absolute path/);
 	}
 });
 
