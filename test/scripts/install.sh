@@ -25,7 +25,7 @@ case "$*" in
   *) exit 2 ;;
 esac
 SH
-printf '#!/bin/sh\necho "$*" >> "$LOG"\nexit 1\n' > "$tmp/bin/docker"
+printf '#!/bin/sh\necho "$*" >> "$LOG"\necho "Docker failed: $1" >&2\nexit 1\n' > "$tmp/bin/docker"
 chmod +x "$tmp/bin/curl" "$tmp/bin/docker"
 pack() { tar czf "$ARCHIVE" -C "$tmp" pi-stick; }
 install_with() { printf '%b' "$1" | "$tmp/install.sh" > "$tmp/log" 2>&1; }
@@ -68,7 +68,9 @@ grep -F 'active task runs' "$tmp/log"
 test ! -s "$LOG"
 "$cli" update > "$tmp/log" 2>&1
 grep -F 'no newer stable release' "$tmp/log"
-grep -F 'Warning:' "$tmp/log"
+if grep -Eq 'Cannot inspect|Docker failed: image' "$tmp/log"; then exit 1; fi
+grep -Fx 'Docker failed: build' "$tmp/log"
+grep -Fx 'Warning: CLI is current but the agent image could not be rebuilt. Retry: pistick containers build' "$tmp/log"
 grep -F 'build --label' "$LOG"
 metadata 0.0.0
 "$cli" update > "$tmp/log" 2>&1

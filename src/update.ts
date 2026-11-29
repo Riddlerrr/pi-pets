@@ -30,13 +30,13 @@ const curl = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=htt
 
 function reconcileImage(binary: string) {
 	try {
-		run([binary, "containers", "status"]);
+		command([binary, "containers", "status"], { stdio: ["ignore", "inherit", "ignore"] });
 	} catch {
 		try {
 			run([binary, "containers", "build"]);
-		} catch (err) {
+		} catch {
 			console.warn(
-				`Warning: CLI is current but the agent image could not be rebuilt: ${err}. Retry: pistick containers build`,
+				"Warning: CLI is current but the agent image could not be rebuilt. Retry: pistick containers build",
 			);
 		}
 	}
