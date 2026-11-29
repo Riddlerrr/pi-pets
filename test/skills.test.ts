@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { readActionSnapshot } from "../src/action-snapshot.ts";
-import { finalizeSkills, pinOperatorSkills, readSkills } from "../src/skills.ts";
+import { agentInstructions, finalizeSkills, pinOperatorSkills, readSkills } from "../src/skills.ts";
 import { digest, treeHash } from "../src/snapshot-tree.ts";
 
 function fixture(t: TestContext) {
@@ -129,6 +129,33 @@ test("frontmatter accepts a BOM, common newlines and an omitted name, but not a 
 			["unix", "Review changes."],
 		],
 	);
+});
+
+test("required instructions use only pinned bodies, in agent order, within the per-agent budget", (t) => {
+	const { run, snapshot, home, project, bundle } = fixture(t);
+	const a = bundle(home, "one", "metadata-only");
+	const b = bundle(home, "two", "metadata-only", "disable-model-invocation: true\n");
+	fs.appendFileSync(join(a, "SKILL.md"), " FIRST BODY");
+	fs.appendFileSync(join(b, "SKILL.md"), " SECOND BODY");
+	const empty = bundle(home, "empty");
+	fs.writeFileSync(join(empty, "SKILL.md"), "---\ndescription: empty fixture\n---\n");
+	for (const name of ["large-a", "large-b"])
+		fs.appendFileSync(join(bundle(home, name), "SKILL.md"), "x".repeat(65536));
+	const pinned = pinOperatorSkills(snapshot, project, home, false);
+	const { catalog } = readSkills(run, finalizeSkills(run, "", "", pinned));
+	fs.rmSync(join(home, "skills"), { recursive: true });
+	const instructions = (requiredSkills?: string[]) =>
+		agentInstructions(
+			{ name: "reviewer", instructions: "Action policy.", requiredSkills },
+			catalog,
+			join(run, "skill-snapshot/skills"),
+		);
+	assert.equal(instructions(), "Action policy.");
+	const text = instructions(["two", "one"]);
+	assert.match(text, /^Action policy\.[\s\S]*\/skills\/two[\s\S]*SECOND BODY[\s\S]*FIRST BODY/);
+	assert.doesNotMatch(text, /metadata-only|disable-model-invocation/);
+	assert.throws(() => instructions(["empty"]), /no instructions/);
+	assert.throws(() => instructions(["large-a", "large-b"]), /128 KiB/);
 });
 
 test("a pre-skills action snapshot needs no skill tree or migration", (t) => {

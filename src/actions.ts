@@ -35,6 +35,7 @@ export interface AgentConfig {
 	mode?: AgentMode;
 	tools?: ToolName[];
 	allowedServices?: string[];
+	requiredSkills?: string[];
 	thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 	maxTurns?: number;
 }
@@ -72,6 +73,7 @@ export interface ResolvedAgentSpec {
 	mode: AgentMode;
 	tools: ToolName[];
 	allowedServices: string[];
+	requiredSkills?: string[];
 	thinkingLevel?: AgentConfig["thinkingLevel"];
 	maxTurns?: number;
 }
@@ -213,6 +215,7 @@ function resolveAgent(
 		mode,
 		tools,
 		allowedServices,
+		requiredSkills: raw.requiredSkills && [...new Set(raw.requiredSkills)],
 		thinkingLevel: raw.thinkingLevel,
 		maxTurns: raw.maxTurns,
 	};

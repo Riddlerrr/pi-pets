@@ -112,6 +112,11 @@
             "enum": ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps", "restart", "delegate"]
           }
         },
+        "requiredSkills": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "description": "Include these pinned skill bodies in this agent’s instructions, in order. Missing skills fail the run before setup."
+        },
         "allowedServices": {
           "description": "Permitted targets for enabled bash, logs and restart tools. Omit or use * for all project services; an empty list permits none.",
           "type": "array",

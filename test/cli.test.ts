@@ -899,6 +899,7 @@ test("action validation reports the invalid field before creating a run", (t) =>
 	const base = { model: "test/model", orchestrator: { allowedServices: ["*"] }, agents: { audit: {} } };
 	const stage = { name: "pass", parallel: ["audit"] };
 	for (const [fields, reason] of [
+		[{ agents: { audit: { requiredSkills: ["../review"] } } }, /requiredSkills\[0\]: invalid name/],
 		[{ repoSkills: "false" }, /repoSkills: expected boolean/],
 		[{ instruction: "x" }, /action\.json\.instruction: unknown field/],
 		[{ agents: { audit: { thinkingLevel: "hgh" } } }, /agents\.audit\.thinkingLevel: expected one of/],
@@ -931,6 +932,27 @@ test("action validation reports the invalid field before creating a run", (t) =>
 	assert.equal(resolveInputs(action, ["Ticket_ID=a=b"]).Ticket_ID, "a=b");
 	fail(["run", "demo", "check", "--input", "typo=1"], /Unknown --input 'typo'/);
 	assert.deepEqual(fs.readdirSync(join(app, "state/runs")), []);
+});
+
+test("missing required skills fail before the prepare hook", (t) => {
+	const { app, source, ok, invoke } = fixture(t);
+	ok(["create", "project", "demo", "--repo", source]);
+	ok(["create", "action", "audit"]);
+	const dir = join(app, "actions/audit");
+	writeJson(join(dir, "action.json"), {
+		model: "test/model",
+		orchestrator: { tools: [] },
+		agents: { reviewer: { requiredSkills: ["missing"] } },
+		hooks: { prepare: "prepare" },
+	});
+	fs.writeFileSync(join(dir, "prepare"), '#!/bin/sh\ntouch "$PI_STICK_RUN_DIR/should-not-run"\n', { mode: 0o700 });
+	const r = invoke(["run", "demo", "audit"]);
+	assert.equal(r.status, 1);
+	assert.match(r.stdout, /Agent 'reviewer' requires unavailable skill 'missing'/);
+	const runs = join(app, "state/runs");
+	const [id] = fs.readdirSync(runs);
+	assert.ok(!fs.existsSync(join(runs, id, "should-not-run")));
+	assert.equal(JSON.parse(read(join(runs, id, "run.json"))).phase, "prepare");
 });
 
 test("actions system starts empty, supports global/project override, and rejects traversal", (t) => {

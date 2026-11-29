@@ -11,7 +11,7 @@ import { executeAgentContainer } from "./agent-rpc.ts";
 import { removeOrphanAgent } from "./container.ts";
 import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, touch, tryLock } from "./platform.ts";
 import { needsSession, type Phase, pendingEffect, readState, saveState, tryReadState } from "./run-state.ts";
-import { finalizeSkills, readSkills } from "./skills.ts";
+import { agentInstructions, finalizeSkills, readSkills } from "./skills.ts";
 import { exportAccessLease, parseModelSpec, resolveModels } from "./system.ts";
 import { composeKey, permitsService, type RpcPolicy, TaskEnv, validateCompose } from "./tasks.ts";
 import { getProject } from "./workspace.ts";
@@ -304,6 +304,10 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 				catalog = readSkills(dir, cfg.skillDigest).catalog;
 			}
 			advance("prepare");
+		}
+		// Resolve against the verified run tree, before hooks, services, or model requests.
+		for (const spec of [action.orchestrator, ...Object.values(action.agents)]) {
+			if (spec) spec.instructions = agentInstructions(spec, catalog ?? [], task.skills);
 		}
 		if (cfg.phase === "prepare" || cfg.phase === "preparing-hook") {
 			if (action.hooks.prepare) {

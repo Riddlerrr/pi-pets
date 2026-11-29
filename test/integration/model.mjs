@@ -17,6 +17,11 @@ createServer(async (req, res) => {
 			: prompt === "follow-up"
 				? "follow-up"
 				: "root";
+	const hasRequiredSkill = messages.some(
+		(m) => m.role === "system" && m.content.includes("Read reference/check.txt."),
+	);
+	if (hasRequiredSkill !== (step === "A" || step === "B"))
+		return res.writeHead(400).end("Wrong agent skill instructions");
 	const previous = existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n") : [];
 	appendFileSync(ledger, `${step}\n`);
 	if (["B", "follow-up"].includes(step) && !previous.includes(step)) return; // Host kills the agent with this request pending.

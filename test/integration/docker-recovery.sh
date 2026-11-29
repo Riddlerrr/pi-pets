@@ -53,7 +53,7 @@ JSON
 cp test/integration/model.mjs "$tmp/repo/"
 git -C "$tmp/repo" init -q
 mkdir -p "$tmp/repo/.pi/skills/recover/reference"
-printf '%s\n' '---' 'name: recover' 'description: Check recovery.' '---' 'Read reference/check.txt.' > "$tmp/repo/.pi/skills/recover/SKILL.md"
+printf '%s\n' '---' 'name: recover' 'description: Check recovery.' 'disable-model-invocation: true' '---' 'Read reference/check.txt.' > "$tmp/repo/.pi/skills/recover/SKILL.md"
 printf 'pinned' > "$tmp/repo/.pi/skills/recover/reference/check.txt"
 git -C "$tmp/repo" add model.mjs .pi/skills
 git -C "$tmp/repo" -c user.name=Fixture -c user.email=fixture@localhost commit -qm fixture
@@ -80,7 +80,7 @@ volumes:
 YAML
 mkdir -p "$PI_STICK_DEV_HOME/actions/recover"
 cat > "$PI_STICK_DEV_HOME/actions/recover/action.json" <<'JSON'
-{"model":"groq/recovery-test","orchestrator":{"tools":[]},"agents":{"worker":{"mode":"read-write","tools":[]}},"stages":[{"name":"first","parallel":["worker"],"prompt":"stage-A"},{"name":"second","parallel":["worker"],"prompt":"stage-B"}]}
+{"model":"groq/recovery-test","orchestrator":{"tools":[]},"agents":{"worker":{"mode":"read-write","tools":[],"requiredSkills":["recover"]}},"stages":[{"name":"first","parallel":["worker"],"prompt":"stage-A"},{"name":"second","parallel":["worker"],"prompt":"stage-B"}]}
 JSON
 
 interrupt() {
