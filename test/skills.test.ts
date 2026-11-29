@@ -102,6 +102,35 @@ test("run skills use the selected commit and the highest-priority whole bundle",
 	);
 });
 
+test("frontmatter accepts a BOM, common newlines and an omitted name, but not a mismatched name", (t) => {
+	const { run, snapshot, home, project, bundle } = fixture(t);
+	for (const [name, newline] of [
+		["unix", "\n"],
+		["dos", "\r\n"],
+		["mac", "\r"],
+	]) {
+		const dir = bundle(home, name);
+		fs.writeFileSync(
+			join(dir, "SKILL.md"),
+			["\uFEFF---", "description: >-", "  Review", "  changes.", "---", "body"].join(newline),
+		);
+	}
+	const pin = () => pinOperatorSkills(snapshot, project, home, false);
+	const bad = bundle(home, "mismatch");
+	fs.writeFileSync(join(bad, "SKILL.md"), "---\nname: other\ndescription: ok\n---\n");
+	assert.throws(pin, /mismatched skill name/);
+	fs.rmSync(join(snapshot, "skills"), { recursive: true });
+	fs.rmSync(bad, { recursive: true });
+	assert.deepEqual(
+		readSkills(run, finalizeSkills(run, "", "", pin())).catalog.map((e) => [e.name, e.description]),
+		[
+			["dos", "Review changes."],
+			["mac", "Review changes."],
+			["unix", "Review changes."],
+		],
+	);
+});
+
 test("a pre-skills action snapshot needs no skill tree or migration", (t) => {
 	const { run, snapshot } = fixture(t);
 	const action = join(snapshot, "action");

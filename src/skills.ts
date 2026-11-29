@@ -32,7 +32,7 @@ export interface OperatorSkills extends SkillResolution {
 
 // Only the three scalar fields used for discovery are interpreted. Ignore extension fields.
 function metadata(text: string, name: string, source: string): SkillEntry {
-	const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text.replaceAll("\r\n", "\n"))?.[1];
+	const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"))?.[1];
 	if (!header) throw Error("missing SKILL.md frontmatter");
 	const lines = header.split("\n");
 	const fields = new Map<string, string>();
@@ -55,7 +55,7 @@ function metadata(text: string, name: string, source: string): SkillEntry {
 		fields.set(match[1], value);
 	}
 	const description = fields.get("description");
-	if (!validSkillName(name) || fields.get("name") !== name) throw Error("invalid or mismatched skill name");
+	if (!validSkillName(name) || (fields.get("name") ?? name) !== name) throw Error("invalid or mismatched skill name");
 	if (!description?.trim()) throw Error("missing description");
 	if (description.length > 1024 || /[\p{C}]/u.test(description)) throw Error("invalid description");
 	const disabled = fields.get("disable-model-invocation");
