@@ -16,6 +16,10 @@ interface SkillResolution {
 	diagnostics?: Diagnostic[]; // Older snapshots recorded only the catalog.
 }
 
+function byName(a: { name: string }, b: { name: string }) {
+	return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
 function origin(source: string, name: string) {
 	return `${source.startsWith(".") ? source : `${source}:skills`}/${name}/SKILL.md`;
 }
@@ -98,7 +102,7 @@ export function pinOperatorSkills(
 		const stat = fs.lstatSync(root, { throwIfNoEntry: false });
 		if (!stat) continue;
 		if (!stat.isDirectory()) throw Error(`Expected a skills directory: ${root}`);
-		for (const bundle of fs.readdirSync(root, { withFileTypes: true })) {
+		for (const bundle of fs.readdirSync(root, { withFileTypes: true }).sort(byName)) {
 			const { name } = bundle;
 			const dir = join(root, name);
 			if (bundle.isSymbolicLink()) throw Error(`Unsupported skill symlink: ${dir}`);
@@ -230,7 +234,7 @@ export function finalizeSkills(runDir: string, repo: string, head: string, pinne
 	const entries = new Map(pinned.catalog.map((e) => [e.name, e]));
 	const diagnostics = [...(pinned.diagnostics ?? [])];
 	if (pinned.repoSkills) importRepoSkills(repo, head, dest, entries, diagnostics);
-	const catalog = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
+	const catalog = [...entries.values()].sort(byName);
 	fs.writeFileSync(join(dir, "catalog.json"), JSON.stringify({ head, catalog, diagnostics }), { mode: 0o400 });
 	return treeHash(dir);
 }

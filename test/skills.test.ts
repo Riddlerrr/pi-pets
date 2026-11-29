@@ -102,6 +102,23 @@ test("run skills use the selected commit and the highest-priority whole bundle",
 	);
 });
 
+test("operator catalogs and collision diagnostics are pinned in name order within each source", (t) => {
+	const { snapshot, project, home, bundle } = fixture(t);
+	for (const base of [project, home]) {
+		for (const name of ["zebra", "a2", "a-2"]) bundle(base, name);
+	}
+	bundle(home, "alpha");
+	const { catalog, diagnostics } = pinOperatorSkills(snapshot, project, home, false);
+	assert.deepEqual(
+		catalog.map((e) => e.name),
+		["a-2", "a2", "zebra", "alpha"],
+	);
+	assert.deepEqual(
+		diagnostics?.map((d) => d.path),
+		["a-2", "a2", "zebra"].map((name) => `global:skills/${name}/SKILL.md`),
+	);
+});
+
 test("invalid repository names produce one safe diagnostic per SKILL.md and no bundle", (t) => {
 	const { run, snapshot, project, home, repo, bundle, git } = fixture(t);
 	const base = join(repo, ".agents");
