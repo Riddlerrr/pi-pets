@@ -147,8 +147,11 @@ test("runtime rejects an unsupported revision before starting a session", async 
 
 test("continue appends only changed prompt sections and keeps agent-specific context", async (t) => {
 	const { job, run, dir } = stageFixture(t);
-	job.stages = [{ name: "first", prompt: "first", parallel: ["sibling"] }];
-	job.orchestrator.tools = ["delegate", "read"];
+	job.stages = [{ name: "first", prompt: "first", parallel: ["sibling", "worker"] }];
+	job.orchestrator.tools = ["delegate", "read", "bash"];
+	Object.assign(job.orchestrator, { canBashRunner: true });
+	Object.assign(job.agents.worker, { tools: ["bash"], canBashRunner: true });
+	Object.assign(job.agents.sibling, { tools: ["bash"], canBashRunner: false });
 	const followUp = { ...job, continueRun: true, prompt: "follow-up" };
 	for (const payload of [
 		job,
@@ -161,7 +164,7 @@ test("continue appends only changed prompt sections and keeps agent-specific con
 	const storage = await openNodeSqliteStorage(join(dir, `${job.id}.sqlite`));
 	try {
 		const { items: conversations } = await storage.scanConversations({}, 10, undefined, BACKGROUND_CONTEXT);
-		assert.equal(conversations.length, 2);
+		assert.equal(conversations.length, 3);
 		for (const { id } of conversations) {
 			const { items } = await storage.scanEntries(
 				{ conversationId: id, order: "ascending" },
@@ -180,11 +183,13 @@ test("continue appends only changed prompt sections and keeps agent-specific con
 			if (id === ROOT_CONVERSATION_ID) {
 				assert.match(initial.workspace!, /\/scratch\/orchestrator/);
 				assert.match(initial.subagents!, /sibling/);
-				assert.match(initial["available-skills"]!, /Review migrations/);
+				assert.match(initial["available-skills"]!, /using read\.[\s\S]*Review migrations/);
 				assert.doesNotMatch(initial["available-skills"]!, /PRIVATE HIDDEN DESCRIPTION/);
 				assert.match(initial.instructions!, /Respond briefly/);
 				assert.deepEqual(updates.map(Object.keys), [["context-files"]]);
 				assert.match(updates[0]["context-files"]!, /new\.md/);
+			} else if (initial.workspace?.includes("/scratch/worker")) {
+				assert.match(initial["available-skills"]!, /bash in the runner service[\s\S]*Review migrations/);
 			} else {
 				assert.match(initial.workspace!, /read-only.*\/scratch\/sibling/);
 				assert.equal(initial.subagents, undefined);

@@ -20,6 +20,7 @@ export interface AgentRuntimeSpec {
 	instructions: string;
 	mode: "read-only" | "read-write";
 	tools: string[];
+	canBashRunner?: boolean; // A prompt hint; RPC authorization stays on the host.
 	thinkingLevel?: ModelThinkingLevel;
 	maxTurns?: number;
 }
@@ -125,6 +126,7 @@ function spec(v: unknown) {
 		typeof v.model.modelId === "string" &&
 		(v.mode === "read-only" || v.mode === "read-write") &&
 		strings(v.tools) &&
+		optional(v.canBashRunner, "boolean") &&
 		(v.maxTurns === undefined || Number.isSafeInteger(v.maxTurns)) &&
 		(v.thinkingLevel === undefined ||
 			["off", "minimal", "low", "medium", "high", "xhigh", "max"].some((x) => x === v.thinkingLevel))

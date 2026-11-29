@@ -13,7 +13,7 @@ import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, 
 import { needsSession, type Phase, pendingEffect, readState, saveState, tryReadState } from "./run-state.ts";
 import { finalizeSkills, readSkills } from "./skills.ts";
 import { exportAccessLease, parseModelSpec, resolveModels } from "./system.ts";
-import { composeKey, type RpcPolicy, TaskEnv, validateCompose } from "./tasks.ts";
+import { composeKey, permitsService, type RpcPolicy, TaskEnv, validateCompose } from "./tasks.ts";
 import { getProject } from "./workspace.ts";
 
 export const VALID_ID = /^[0-9a-f]{32}$/;
@@ -366,6 +366,7 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 					instructions: spec.instructions,
 					mode: spec.mode,
 					tools: spec.tools,
+					canBashRunner: spec.tools.includes("bash") && permitsService(spec.allowedServices, "runner"),
 					thinkingLevel: spec.thinkingLevel,
 					maxTurns: spec.maxTurns,
 				};

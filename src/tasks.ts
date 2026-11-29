@@ -46,6 +46,8 @@ export interface ComposeConfig {
 	[key: string]: unknown;
 }
 
+export const permitsService = (allowed: string[], name: string) => allowed.includes("*") || allowed.includes(name);
+
 export interface RpcPolicy {
 	allowedServices?: string[];
 	allowExec?: boolean;
@@ -435,7 +437,7 @@ export class TaskEnv {
 		if (typeof service !== "string" || !SERVICE_NAME.test(service)) throw Error(`Invalid service name: ${service}`);
 		const known = this.services();
 		if (!known.includes(service)) throw Error(`Unknown Compose service: ${service}`);
-		if (!allowed.includes("*") && !allowed.includes(service)) throw Error(`Service ${service} is not permitted`);
+		if (!permitsService(allowed, service)) throw Error(`Service ${service} is not permitted`);
 		return service;
 	}
 

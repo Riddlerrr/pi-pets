@@ -1618,6 +1618,7 @@ else if (has('config')) {
         rl.close();
         return;
       }
+      if (!job.orchestrator.canBashRunner || job.agents.sec.canBashRunner || job.agents.perf.canBashRunner) process.exit(20);
       if (job.agents.sec.thinkingLevel !== 'medium' || job.agents.sec.description !== 'Security specialist') process.exit(7);
       if (job.stageContext !== 'all' || job.stages.length !== 1 || job.stages[0].parallel.join(',') !== 'sec,perf') process.exit(8);
       serviceCases.forEach(([agent, method, params], i) => send({ id: String(10+i), agent, type: method, ...params }));
