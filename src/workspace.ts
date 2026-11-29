@@ -6,6 +6,7 @@ import {
 	canonicalPath,
 	checkout,
 	json,
+	managed,
 	prompt,
 	ROOT,
 	read,
@@ -38,6 +39,7 @@ export function projectsDir() {
 		[
 			STATE,
 			join(ROOT, "actions"),
+			...(managed ? [join(ROOT, "releases")] : []),
 			join(ROOT, "skills"),
 			...[".git", "project-template", "skills", "prompts", "runtime"].map((name) => join(ASSETS, name)),
 		].some((p) => within(dir, p))

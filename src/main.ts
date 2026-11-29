@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { createAction, listActions, validateAllActions } from "./actions.ts";
-import { ASSETS, STATE, tryLock } from "./platform.ts";
+import { publicAssets, STATE, tryLock } from "./platform.ts";
 import {
 	activeRunIds,
 	cleanup,
@@ -21,6 +21,7 @@ import {
 	worker,
 } from "./runs.ts";
 import { buildImage, checkImageInputs, doctor } from "./system.ts";
+import { update, withReleaseLock } from "./update.ts";
 import { createProject, getProject, listProjects } from "./workspace.ts";
 
 const usage = {
@@ -39,6 +40,7 @@ const usage = {
 	cleanup: "cleanup [--dry-run] [--days DAYS]",
 	doctor: "doctor",
 	version: "version",
+	update: "update",
 };
 
 const help =
@@ -68,7 +70,7 @@ type Command =
 	| { cmd: "stop"; id: string }
 	| { cmd: "diff"; id: string }
 	| { cmd: "cleanup"; days: number; dry: boolean }
-	| { cmd: "doctor" | "projects" }
+	| { cmd: "doctor" | "projects" | "update" }
 	| { cmd: "build" | "image-status" };
 
 function promptFlags<const T extends Record<string, { type: "string" | "boolean"; multiple?: boolean }>>(
@@ -203,6 +205,7 @@ function parse(cmd: string, args: string[]): Command {
 			break;
 		}
 		case "projects":
+		case "update":
 		case "doctor":
 			if (!args.length) return { cmd };
 			break;
@@ -234,12 +237,16 @@ export async function main(rawArgs: string[]) {
 		console.log(`Usage: pistick ${usage[action.topic]}`);
 		return 0;
 	}
+	if (action.cmd === "update") {
+		await update();
+		return 0;
+	}
 	fs.mkdirSync(join(STATE, "runs"), { recursive: true, mode: 0o700 });
 	if ("id" in action) action.id = resolveRunId(action.id);
 	switch (action.cmd) {
 		case "create-project":
 			console.log("Created:", await createProject(action.name, action.repo));
-			console.error("Project creation skill:", join(ASSETS, "skills/pi-stick/project-create/SKILL.md"));
+			console.error("Project creation skill:", join(publicAssets, "skills/pi-stick/project-create/SKILL.md"));
 			return 0;
 		case "create-action": {
 			const project = action.project ? getProject(action.project) : undefined;
@@ -259,14 +266,16 @@ export async function main(rawArgs: string[]) {
 			return 0;
 		}
 		case "run": {
-			const id = await launchRun({
-				projectName: action.project,
-				actionName: action.action,
-				ref: action.ref,
-				rawInputs: action.inputs,
-				promptText: action.prompt,
-				keepUp: action.keepUp,
-			});
+			const id = await withReleaseLock(true, () =>
+				launchRun({
+					projectName: action.project,
+					actionName: action.action,
+					ref: action.ref,
+					rawInputs: action.inputs,
+					promptText: action.prompt,
+					keepUp: action.keepUp,
+				}),
+			);
 			return follow(id);
 		}
 		case "runs":
@@ -284,11 +293,11 @@ export async function main(rawArgs: string[]) {
 		case "follow":
 			return follow(action.id);
 		case "resume": {
-			const id = await launchResume(action.id, action.retryHook);
+			const id = await withReleaseLock(true, () => launchResume(action.id, action.retryHook));
 			return follow(id);
 		}
 		case "continue": {
-			const id = await launchContinue(action.id, action.prompt, action.keepUp);
+			const id = await withReleaseLock(true, () => launchContinue(action.id, action.prompt, action.keepUp));
 			return follow(id);
 		}
 		case "kill":

@@ -1,63 +1,96 @@
 #!/usr/bin/env bash
-# Exercise the release installer without a checkout, network, or Docker daemon.
+# Exercise bootstrap and (in binary release tests) self-update without GitHub or Docker.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH" LC_ALL=C
-unset PI_STICK_HOME
+unset PI_STICK_HOME PI_STICK_DEV
 mkdir -p "$HOME" "$tmp/bin"
 cp scripts/install.sh "$tmp/install.sh"
 ./scripts/stage-release.sh "$tmp/pi-stick"
-printf '#!/bin/sh\nif [ "$*" = "containers status" ]; then test -f "$HOME/current"; exit $?; fi\necho "v1 $*" >> "$HOME/cli.log"\n' > "$tmp/pi-stick/pistick"
-chmod +x "$tmp/pi-stick/pistick"
-export ARCHIVE="$tmp/release.tar.gz"
-printf '#!/usr/bin/env bash\ncp "$ARCHIVE" "${!#}"\n' > "$tmp/bin/curl"
-chmod +x "$tmp/bin/curl"
+version=$(node -p 'require("./package.json").version')
+cli="$HOME/.local/bin/pistick"
+app="$HOME/custom install"
+export ARCHIVE="$tmp/release.tar.gz" META="$tmp/meta" LOG="$tmp/calls"
+cat > "$tmp/bin/curl" <<'SH'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  *releases/latest/download/*.sha256*) sha256sum "$ARCHIVE" > "${!#}" ;;
+  *releases/latest/download/*) cp "$ARCHIVE" "${!#}" ;;
+  *api.github.com/repos/Riddlerrr/pi-stick/releases/latest) cat "$META" ;;
+  *github.com/Riddlerrr/pi-stick/releases/download/v*) cp "$ARCHIVE" "${!#}" ;;
+  *) exit 2 ;;
+esac
+SH
+printf '#!/bin/sh\necho "$*" >> "$LOG"\nexit 1\n' > "$tmp/bin/docker"
+chmod +x "$tmp/bin/curl" "$tmp/bin/docker"
 pack() { tar czf "$ARCHIVE" -C "$tmp" pi-stick; }
 install_with() { printf '%b' "$1" | "$tmp/install.sh" > "$tmp/log" 2>&1; }
-app="$HOME/custom install"
+if [[ ${PI_STICK_TEST_BINARY:-} == */pistick ]]; then
+  cp "$PI_STICK_TEST_BINARY" "$tmp/pi-stick/pistick"
+else
+  printf '#!/bin/sh\ncase "$*" in version) echo %s;; *) exit 1;; esac\n' "$version" > "$tmp/pi-stick/pistick"
+fi
+chmod +x "$tmp/pi-stick/pistick"
 pack
 install_with "$app\nn\n"
-cmp "$tmp/pi-stick/share/package-lock.json" "$app/share/package-lock.json"
-cmp skills/pi-stick/SKILL.md "$app/share/skills/pi-stick/SKILL.md"
-cmp skills/pi-stick/project-create/SKILL.md "$app/share/skills/pi-stick/project-create/SKILL.md"
-cmp prompts/SYSTEM.md "$app/share/prompts/SYSTEM.md"
-printf 'local rules\n' > "$app/SYSTEM.md"
-printf 'extra rules\n' > "$app/APPEND_SYSTEM.md"
-test ! -e "$app/Dockerfile"
-printf '{"default_model":"test/model"}\n' > "$app/settings.json"
-test ! -e "$HOME/cli.log"
-for dir in state actions projects; do touch "$app/$dir/keep"; done
-install_with '\nn\n'
-grep -F 'Installed files are unchanged.' "$tmp/log"
-printf 'release v2\n' >> "$tmp/pi-stick/share/Dockerfile"
-printf '{"version":"v2"}\n' > "$tmp/pi-stick/share/package-lock.json"
-sed -i s/v1/v2/ "$tmp/pi-stick/pistick"
-touch "$app/share/runtime/obsolete.ts"
+test "$(readlink "$app/current")" = "releases/$version"
+test "$("$cli" version)" = "$version"
+cmp prompts/SYSTEM.md "$app/current/share/prompts/SYSTEM.md"
+cmp skills/pi-stick/SKILL.md "$app/current/share/skills/pi-stick/SKILL.md"
+for dir in projects actions state; do touch "$app/$dir/keep"; done
+if install_with "$app\nn\n"; then exit 1; fi
+grep -F 'Launcher already exists' "$tmp/log"
+if [[ ${PI_STICK_TEST_BINARY:-} != */pistick ]]; then exit 0; fi
+
+name="pi-stick-linux-$(node -p 'process.arch').tar.gz"
+metadata() {
+  printf '{"tag_name":"v%s","draft":false,"prerelease":false,"assets":[{"name":"%s","digest":"sha256:%s"}]}\n' \
+    "$1" "$name" "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" > "$META"
+}
+metadata "$version"
+: > "$LOG"
+"$cli" update > "$tmp/log" 2>&1
+grep -F 'no newer stable release' "$tmp/log"
+grep -F 'Warning:' "$tmp/log"
+grep -F 'build --label' "$LOG"
+metadata 0.0.0
+"$cli" update > "$tmp/log" 2>&1
+test "$("$cli" version)" = "$version"
+if flock "$app/releases" "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'installation is busy' "$tmp/log"
+next=999.0.0
+metadata "$next"
+printf 'corrupt' >> "$ARCHIVE"
+if "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'digest mismatch' "$tmp/log"
+test "$("$cli" version)" = "$version"
 pack
-install_with '\nn\n'
-grep -F 'Installation unchanged.' "$tmp/log"
-grep -F 'v1' "$app/pistick"
-test -e "$app/share/runtime/obsolete.ts"
-if cmp -s "$app/share/package-lock.json" "$tmp/pi-stick/share/package-lock.json"; then exit 1; fi
-mkdir "$app/state/runs/active"
-flock "$app/state/runs/active/lock" bash -c 'if printf "\n\ny\n" | "$1"; then exit 1; fi' _ "$tmp/install.sh"
-install_with '\n\ny\n'
-cmp "$app/pistick" "$tmp/pi-stick/pistick"
-cmp "$app/share/Dockerfile" "$tmp/pi-stick/share/Dockerfile"
-cmp "$app/share/package-lock.json" "$tmp/pi-stick/share/package-lock.json"
-test ! -e "$app/share/runtime/obsolete.ts"
-grep -Fx 'local rules' "$app/SYSTEM.md"
-grep -Fx 'extra rules' "$app/APPEND_SYSTEM.md"
-grep -Fx '{"default_model":"test/model"}' "$app/settings.json"
-for dir in state actions projects; do test -f "$app/$dir/keep"; done
-diff -u <(printf 'v2 containers build\nv2 doctor\n') "$HOME/cli.log"
-touch "$HOME/current"
-install_with '\n'
-test "$(wc -l < "$HOME/cli.log")" = 2
-rm "$tmp/pi-stick/share/package-lock.json"
+metadata "$next"
+if "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'do not match the release tag' "$tmp/log"
+test "$("$cli" version)" = "$version"
+run="$app/state/runs/11111111111111111111111111111111"
+mkdir "$run"
+if flock "$run/lock" "$cli" update > "$tmp/log" 2>&1; then exit 1; fi
+grep -F 'active task runs' "$tmp/log"
+# Make the candidate distinguishable: only the activated CLI says its image already matches.
+printf '#!/bin/sh\ncase "$*" in version) echo %s;; "containers status") test ! -f "$HOME/docker-offline" || exit 1; echo "new image matches";; *) exit 1;; esac\n' "$next" > "$tmp/pi-stick/pistick"
+printf '{"version":"%s"}\n' "$next" > "$tmp/pi-stick/share/package.json"
 pack
-if install_with '\n\nn\n'; then exit 1; fi
-grep -F 'Missing release file: package-lock.json' "$tmp/log"
-grep -F v2 "$app/share/package-lock.json"
+metadata "$next"
+"$cli" update > "$tmp/log" 2>&1
+grep -F "Updated pi-stick: $version" "$tmp/log"
+grep -F 'new image matches' "$tmp/log"
+test "$("$cli" version)" = "$next"
+test "$(readlink "$app/current")" = "releases/$next"
+# Simulate interruption between directory publication and current activation, then a Docker failure.
+ln -sfnT "releases/$version" "$app/current"
+touch "$HOME/docker-offline"
+"$cli" update > "$tmp/log" 2>&1
+grep -F "Updated pi-stick: $version" "$tmp/log"
+grep -F "Retry: pistick containers build" "$tmp/log"
+test "$("$cli" version)" = "$next"
+for dir in projects actions state; do test -f "$app/$dir/keep"; done

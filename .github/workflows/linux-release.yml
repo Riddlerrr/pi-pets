@@ -57,4 +57,8 @@ jobs:
       - name: Publish Linux archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz --verify-tag --notes-from-tag
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          cd dist
+          for archive in *.tar.gz; do sha256sum "$archive" > "$archive.sha256"; done
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.sha256 --verify-tag --notes-from-tag

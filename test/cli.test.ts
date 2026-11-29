@@ -140,7 +140,11 @@ test("container-only commands require the containers namespace", (t) => {
 	fail(["containers", "stop", "--yes"], /Unknown option/);
 	fail(["containers", "update"], /Usage: pistick containers/);
 	fail(["containers", "build", "extra"], /Usage: pistick containers/);
-	for (const cmd of ["stop", "update", "build"]) fail([cmd], /Usage:/);
+	assert.equal(ok(["update", "--help"]), "Usage: pistick update\n");
+	fail(["update"], /requires a managed Linux installation/);
+	fail(["--dev", "update"], /requires a managed Linux installation/);
+	fail(["update", "extra"], /Usage: pistick update/);
+	for (const cmd of ["stop", "build"]) fail([cmd], /Usage:/);
 });
 
 test("containers build passes the installed lockfile to Docker without sending run state", (t) => {

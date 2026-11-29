@@ -16,6 +16,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import pkg from "../package.json" with { type: "json" };
 
 declare const PI_STICK_COMPILED: boolean;
 export const compiled = typeof PI_STICK_COMPILED !== "undefined" && PI_STICK_COMPILED;
@@ -52,6 +53,10 @@ export function canonicalPath(input: string): string {
 
 export const ASSETS = canonicalPath(assetsRoot);
 export const ROOT = canonicalPath(dataRoot);
+export const managed =
+	compiled && !devMode && realpathSync(process.execPath) === join(ROOT, "releases", pkg.version, "pistick");
+// Persist/display stable paths, but always read runtime inputs from the executing release.
+export const publicAssets = managed ? join(ROOT, "current/share") : ASSETS;
 export const STATE = join(ROOT, "state");
 export const read = (path: string) => readFileSync(path, "utf8");
 export const json = (path: string) => JSON.parse(read(path));
@@ -120,8 +125,10 @@ export async function waitForChild<T>(child: ChildProcess, result: Promise<T>, s
 }
 
 // flock(1) locks the shared open file description. Closing the launcher does not unlock the worker's copy.
-export function tryLock(fd: number) {
-	const r = spawnSync("flock", ["-n", "-E", "75", "3"], { stdio: ["ignore", "ignore", "inherit", fd] });
+export function tryLock(fd: number, shared = false) {
+	const r = spawnSync("flock", [shared ? "-s" : "-x", "-n", "-E", "75", "3"], {
+		stdio: ["ignore", "ignore", "inherit", fd],
+	});
 	if (r.error) throw r.error;
 	if (r.status === 75) return false;
 	if (r.status !== 0) throw Error("Could not lock pi-stick state");

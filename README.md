@@ -30,9 +30,11 @@ Requires Linux, Git, util-linux `flock`, Docker with Compose/Buildx, and Pi (`pi
 
 ### Interactive Linux installer
 
-Run `./scripts/install.sh` as your normal user (no sudo). It downloads the Linux archive for your architecture and installs `pistick` and its sibling `share/` under `$PI_STICK_HOME` (default: `~/pi-stick`); it does not take runtime files from a local checkout. The launcher is `~/.local/bin/pistick`.
+Run `./scripts/install.sh` as your normal user (no sudo). Choose a **new directory** (default: `~/pi-stick`). The installer verifies the Linux release archive for your architecture, puts the CLI and its `share/` files in `releases/<version>/`, and creates `~/.local/bin/pistick` to launch `current/pistick`. Legacy flat installs are not migrated: move the old launcher and installation aside yourself and preserve your settings, projects, actions, and state.
 
-On upgrade, accept all listed release changes or cancel. Local edits inside `share/` are replaced; `settings.json`, `projects/`, `actions/`, and `state/` are preserved. If the image already matches the installed build inputs, no rebuild is offered. Otherwise image rebuild is a separate prompt: accept to run `pistick containers build` and `pistick doctor`, or skip to keep the previous image.
+Run `pistick update` to install a newer stable GitHub release without prompting. The command verifies the exact archive digest and version before switching `current`. Finish active tasks first. Settings, projects, actions and run history stay in place; keep custom files outside `releases/`. Older release directories are left in place. Source, npm, unpacked and dev installs must be updated manually.
+
+Even when the CLI is already current, `update` checks the agent image and rebuilds it if needed. If Docker is unavailable or the build fails, the CLI stays current and `update` exits successfully with a warning. Retry with `pistick containers build` before starting a task.
 
 ### Source install (Node.js 24.12+)
 
@@ -48,7 +50,7 @@ pistick doctor
 
 ## Create a project
 
-Point your host agent at the [main pi-stick skill](skills/pi-stick/SKILL.md), installed at `share/skills/pi-stick/SKILL.md`. It describes when to load each specialist. For project setup, `pistick create project` prints the [project-create skill](skills/pi-stick/project-create/SKILL.md) path directly. No agent-specific plugin or container mount is needed.
+Point your host agent at the [main pi-stick skill](skills/pi-stick/SKILL.md), at `$PI_STICK_HOME/current/share/skills/pi-stick/SKILL.md` for managed installs. It describes when to load each specialist. For project setup, `pistick create project` prints the [project-create skill](skills/pi-stick/project-create/SKILL.md) path directly. No agent-specific plugin or container mount is needed.
 
 ```sh
 pistick create project my-app               # prompts for Git URL or local path
