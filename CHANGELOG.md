@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-11-30
 
 - `pistick run` accepts `--model PROVIDER/MODEL` for the run default and repeatable `--agent-model NAME=PROVIDER/MODEL` for individual agents. `resume` and `continue` retain those choices.
 
