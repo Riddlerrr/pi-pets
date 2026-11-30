@@ -78,6 +78,11 @@ export interface ResolvedAgentSpec {
 	maxTurns?: number;
 }
 
+export interface ModelOverrides {
+	model?: string;
+	agentModels?: string[];
+}
+
 export interface LoadedAction {
 	name: string;
 	scope: "global" | "project";
@@ -179,17 +184,16 @@ function resolveAgent(
 	name: string,
 	raw: AgentConfig,
 	actionDir: string,
-	fallbackModel: string | undefined,
+	model: string,
 	isOrchestrator: boolean,
 	hasSubagents: boolean,
 	requireModel: boolean,
 ): ResolvedAgentSpec {
 	const mode: AgentMode = raw.mode ?? (isOrchestrator ? "read-write" : "read-only");
-	const model = raw.model ?? fallbackModel ?? "";
 	if (model) parseModelSpec(model);
 	else if (requireModel)
 		throw Error(
-			`No model configured for agent '${name}'; set 'model' in action.json or 'default_model' in ${settingsPath()}`,
+			`No model configured for agent '${name}'; pass --model PROVIDER/MODEL, set 'model' in action.json or 'default_model' in ${settingsPath()}`,
 		);
 	let instructions = "";
 	if (raw.instructions !== undefined) {
@@ -225,7 +229,7 @@ export function loadActionFromDir(
 	name: string,
 	dir: string,
 	scope: "global" | "project",
-	requireModel = true,
+	{ model, agentModels = [], requireModel = true }: ModelOverrides & { requireModel?: boolean } = {},
 ): LoadedAction {
 	const manifestFile = join(dir, "action.json");
 	if (!fs.lstatSync(manifestFile, { throwIfNoEntry: false })?.isFile())
@@ -236,15 +240,35 @@ export function loadActionFromDir(
 		throw Error(`Action manifest name '${manifest.name}' does not match directory '${name}'`);
 
 	const settings = userSettings();
-	const fallbackModel = manifest.model ?? settings.default_model;
+	const fallbackModel =
+		model !== undefined ? parseModelSpec(model).raw : (manifest.model ?? settings.default_model ?? "");
 	if (manifest.model) parseModelSpec(manifest.model);
 
 	const rawAgents = manifest.agents ?? {};
 	const agentNames = Object.keys(rawAgents);
+	const namedModels = new Map<string, string>();
+	for (const pair of agentModels) {
+		const eq = pair.indexOf("=");
+		if (eq <= 0) throw Error(`Expected --agent-model NAME=PROVIDER/MODEL, got: ${pair}`);
+		const target = pair.slice(0, eq);
+		if (target === "orchestrator" ? !manifest.orchestrator : !Object.hasOwn(rawAgents, target))
+			throw Error(`Unknown --agent-model target '${target}' for action '${name}'`);
+		if (namedModels.has(target)) throw Error(`Duplicate --agent-model for '${target}'`);
+		namedModels.set(target, parseModelSpec(pair.slice(eq + 1)).raw);
+	}
+	const modelFor = (name: string, agent: AgentConfig) => namedModels.get(name) ?? agent.model ?? fallbackModel;
 	const agents: Record<string, ResolvedAgentSpec> = Object.create(null);
 	for (const agentName of agentNames) {
 		if (agentName === "orchestrator") throw Error(`Invalid subagent name '${agentName}' in action '${name}'`);
-		agents[agentName] = resolveAgent(agentName, rawAgents[agentName], dir, fallbackModel, false, false, requireModel);
+		agents[agentName] = resolveAgent(
+			agentName,
+			rawAgents[agentName],
+			dir,
+			modelFor(agentName, rawAgents[agentName]),
+			false,
+			false,
+			requireModel,
+		);
 	}
 
 	if (!manifest.orchestrator && manifest.stages?.at(-1)?.parallel.length !== 1)
@@ -255,7 +279,7 @@ export function loadActionFromDir(
 			"orchestrator",
 			manifest.orchestrator,
 			dir,
-			fallbackModel,
+			modelFor("orchestrator", manifest.orchestrator),
 			true,
 			agentNames.length > 0,
 			requireModel,
@@ -307,16 +331,16 @@ export function loadActionFromDir(
 	};
 }
 
-export function loadAction(name: string, project?: ProjectInfo, requireModel = true): LoadedAction {
+export function loadAction(name: string, project?: ProjectInfo, overrides: ModelOverrides = {}): LoadedAction {
 	if (!isValidName(name)) throw Error("Use an action name with lowercase letters, digits and hyphens");
 	if (project) {
 		const projDir = join(projectActionsDir(project), name);
 		if (fs.lstatSync(projDir, { throwIfNoEntry: false })?.isDirectory())
-			return loadActionFromDir(name, projDir, "project", requireModel);
+			return loadActionFromDir(name, projDir, "project", overrides);
 	}
 	const globDir = join(globalActionsDir(), name);
 	if (fs.lstatSync(globDir, { throwIfNoEntry: false })?.isDirectory())
-		return loadActionFromDir(name, globDir, "global", requireModel);
+		return loadActionFromDir(name, globDir, "global", overrides);
 	throw Error(
 		`Unknown action '${name}'; create one with: pistick create action ${name}${project ? ` --project ${project.name}` : ""}`,
 	);
@@ -365,7 +389,7 @@ export function validateAllActions(projects: ProjectInfo[]) {
 			if (!entry.isDirectory() || !isValidName(entry.name)) continue;
 			const dir = join(base, entry.name);
 			if (!fs.lstatSync(join(dir, "action.json"), { throwIfNoEntry: false })?.isFile()) continue;
-			loadActionFromDir(entry.name, dir, scope, false);
+			loadActionFromDir(entry.name, dir, scope, { requireModel: false });
 		}
 	};
 	checkDir(globalActionsDir(), "global");

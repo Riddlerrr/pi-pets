@@ -201,7 +201,7 @@ Each action directory contains `action.json` (validated against `action.schema.j
 ## Run and manage tasks
 
 ```sh
-pistick run my-app my-action [--ref BRANCH_OR_SHA] [--input KEY=VALUE]... [--keep-up] ["Prompt"]
+pistick run my-app my-action [--ref BRANCH_OR_SHA] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--keep-up] ["Prompt"]
 pistick projects
 pistick show RUN_ID
 pistick runs [--all]                    # list active (or all) runs
@@ -216,6 +216,14 @@ pistick doctor                          # check Docker, image self-check, auth, 
 pistick containers status               # compare installed build inputs with the image fingerprint
 pistick containers build                # (re)build the configured agent image from the shipped lockfile
 ```
+
+To change models for one run, pass `--model PROVIDER/MODEL`. It replaces the action or settings default, but agents with an explicit model keep it. Use `--agent-model NAME=PROVIDER/MODEL` to override a named worker or the `orchestrator`; repeat it for different agents. For example:
+
+```sh
+pistick run my-app deep-check --model anthropic/claude-sonnet-4-5 --agent-model orchestrator=openai-codex/gpt-6.2-sol
+```
+
+These flags do not edit the action or settings. Each worker uses its selected model in both stages and delegation; `resume` and `continue` reuse the models pinned at launch.
 
 Public commands accepting `RUN_ID` also accept a unique prefix of at least eight lowercase hex digits. Ambiguous prefixes never select a run.
 

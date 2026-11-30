@@ -6,7 +6,14 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type ActionJob, RUN, RunFailure } from "../runtime/protocol.ts";
 import { readActionSnapshot, saveActionSnapshot } from "./action-snapshot.ts";
-import { type LoadedAction, loadAction, type ResolvedAgentSpec, resolveInputs, runHook } from "./actions.ts";
+import {
+	type LoadedAction,
+	loadAction,
+	type ModelOverrides,
+	type ResolvedAgentSpec,
+	resolveInputs,
+	runHook,
+} from "./actions.ts";
 import { executeAgentContainer } from "./agent-rpc.ts";
 import { removeOrphanAgent } from "./container.ts";
 import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, touch, tryLock } from "./platform.ts";
@@ -130,7 +137,7 @@ async function spawnWorker(id: string, fd: number, freshContinue = false) {
 	}
 }
 
-export interface LaunchRunOptions {
+export interface LaunchRunOptions extends ModelOverrides {
 	projectName: string;
 	actionName: string;
 	ref?: string;
@@ -143,7 +150,7 @@ export async function launchRun(opts: LaunchRunOptions): Promise<string> {
 	const project = getProject(opts.projectName);
 	if (!fs.statSync(project.repo, { throwIfNoEntry: false })?.isDirectory())
 		throw Error(`Project repository not found at ${project.repo}`);
-	const action = loadAction(opts.actionName, project, true);
+	const action = loadAction(opts.actionName, project, opts);
 	const inputs = resolveInputs(action, opts.rawInputs);
 	const id = runId();
 	const task = new TaskEnv(id, project.name);

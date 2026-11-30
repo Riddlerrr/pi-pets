@@ -113,7 +113,7 @@ pistick create action NAME [--project PROJECT]
 pistick actions [--project PROJECT]
 
 # Running & managing tasks
-pistick run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--keep-up] [PROMPT]
+pistick run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--keep-up] [PROMPT]
 pistick projects
 pistick show RUN_ID
 pistick runs [--all]

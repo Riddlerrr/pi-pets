@@ -29,7 +29,7 @@ const usage = {
 	projects: "projects",
 	show: "show RUN_ID",
 	actions: "actions [--project PROJECT]",
-	run: "run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--keep-up] [PROMPT]",
+	run: "run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--keep-up] [PROMPT]",
 	runs: "runs [--all]",
 	follow: "follow RUN_ID",
 	kill: "kill RUN_ID",
@@ -60,6 +60,8 @@ type Command =
 			action: string;
 			ref?: string;
 			inputs: string[];
+			model?: string;
+			agentModels?: string[];
 			keepUp: boolean;
 			prompt: string;
 	  }
@@ -129,6 +131,8 @@ function parse(cmd: string, args: string[]): Command {
 				{
 					ref: { type: "string" },
 					input: { type: "string", multiple: true },
+					model: { type: "string" },
+					"agent-model": { type: "string", multiple: true },
 					"keep-up": { type: "boolean" },
 				},
 				2,
@@ -141,6 +145,8 @@ function parse(cmd: string, args: string[]): Command {
 					action: p[1],
 					ref: v.ref,
 					inputs: v.input ?? [],
+					model: v.model,
+					agentModels: v["agent-model"],
 					keepUp: v["keep-up"] === true,
 					prompt: p.slice(2).join(" "),
 				};
@@ -272,6 +278,8 @@ export async function main(rawArgs: string[]) {
 					actionName: action.action,
 					ref: action.ref,
 					rawInputs: action.inputs,
+					model: action.model,
+					agentModels: action.agentModels,
 					promptText: action.prompt,
 					keepUp: action.keepUp,
 				}),

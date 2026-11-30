@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pistick run` accepts `--model PROVIDER/MODEL` for the run default and repeatable `--agent-model NAME=PROVIDER/MODEL` for individual agents. `resume` and `continue` retain those choices.
+
 ## 0.5.0 — 2026-11-29
 
 - Managed Linux installations can now run `pistick update` to verify and activate the latest stable CLI and its matching runtime files together. Finish active tasks first. Settings, projects, actions, and run history stay in place.

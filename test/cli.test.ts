@@ -100,7 +100,7 @@ test("scaffolded actions inherit delegate with subagents and keep search tools o
 	const { app, ok } = fixture(t);
 	ok(["create", "action", "search"]);
 	const dir = join(app, "actions/search");
-	const load = () => loadActionFromDir("search", dir, "global", false);
+	const load = () => loadActionFromDir("search", dir, "global", { requireModel: false });
 	const scaffold = load();
 	assert.equal(scaffold.orchestrator!.mode, "read-write");
 	assert.ok(!scaffold.orchestrator!.tools.includes("delegate"));
@@ -950,6 +950,28 @@ test("action validation reports the invalid field before creating a run", (t) =>
 	assert.deepEqual(fs.readdirSync(join(app, "state/runs")), []);
 });
 
+test("invalid run model overrides fail before creating a run", (t) => {
+	const { app, source, ok, fail } = fixture(t);
+	ok(["create", "project", "demo", "--repo", source]);
+	ok(["create", "action", "check"]);
+	writeJson(join(app, "actions/check/action.json"), {
+		agents: { audit: { model: "test/model" } },
+		stages: [{ name: "report", parallel: ["audit"] }],
+	});
+	for (const [args, reason] of [
+		[["--model", "bad"], /provider\/modelId/],
+		[["--agent-model", "audit"], /Expected --agent-model/],
+		[["--agent-model", "audit="], /provider\/modelId/],
+		[["--agent-model", "audit=bad"], /provider\/modelId/],
+		[["--agent-model", "typo=test/model"], /Unknown --agent-model target 'typo'/],
+		[["--agent-model", "orchestrator=test/model"], /Unknown --agent-model target 'orchestrator'/],
+		[["--agent-model", "audit=test/a", "--agent-model", "audit=test/b"], /Duplicate --agent-model for 'audit'/],
+	] as const) {
+		fail(["run", "demo", "check", ...args], reason);
+	}
+	assert.deepEqual(fs.readdirSync(join(app, "state/runs")), []);
+});
+
 test("invalid operator skills leave no partial run directory", (t) => {
 	const { app, source, ok, fail } = fixture(t);
 	ok(["create", "project", "demo", "--repo", source]);
@@ -1206,7 +1228,7 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 	);
 
 	const settings = join(app, "settings.json");
-	writeJson(settings, { default_model: "openai-codex/gpt-6.2-sol" });
+	writeJson(settings, { default_model: "test/settings-default" });
 	writeJson(join(actionDir, "action.json"), {
 		name: "fix",
 		description: "Fix and verify issue",
@@ -1370,7 +1392,18 @@ if (has('git') && a[0] === 'run') {
 	// Missing required input fails fast before spawning worker
 	fail(["run", "demo", "fix"], /Missing required input 'ticket'/);
 
-	const runOut = ok(["run", "demo", "fix", "--input", "ticket=ISSUE-42", "Fix", "-h", "bug"]);
+	const runOut = ok([
+		"run",
+		"demo",
+		"fix",
+		"--model",
+		"openai-codex/gpt-6.2-sol",
+		"--input",
+		"ticket=ISSUE-42",
+		"Fix",
+		"-h",
+		"bug",
+	]);
 	const idMatch = /Run: ([0-9a-f]{32})/.exec(runOut);
 	assert.ok(idMatch, runOut);
 	const id = idMatch[1];
@@ -1571,6 +1604,7 @@ test("multi-agent action validates stages, resolves multi-provider auth, enforce
 	writeJson(join(actionDir, "action.json"), {
 		name: "deep-check",
 		description: "Multi-agent parallel analysis",
+		model: "openai-codex/configured-default",
 		stageContext: "all",
 		orchestrator: {
 			model: "openai-codex/gpt-6.2-sol",
@@ -1579,6 +1613,7 @@ test("multi-agent action validates stages, resolves multi-provider auth, enforce
 			tools: ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps", "restart", "delegate"],
 		},
 		agents: {
+			extra: {},
 			sec: {
 				description: "Security specialist",
 				model: "anthropic/claude-sonnet-4-5",
@@ -1590,7 +1625,6 @@ test("multi-agent action validates stages, resolves multi-provider auth, enforce
 			},
 			perf: {
 				description: "Performance specialist",
-				model: "openai-codex/gpt-6.2-sol",
 				instructions: "agents/perf.md",
 				mode: "read-only",
 				tools: ["read", "grep", "find", "ps", "logs"],
@@ -1663,11 +1697,14 @@ else if (has('config')) {
       if (job.credentials['openai-codex'].authType !== 'oauth') process.exit(4);
       if (job.credentials['anthropic'].token !== 'anthropic-key-fixture') process.exit(5);
       if (job.credentials['anthropic'].authType !== 'api_key') process.exit(6);
+      if (job.agents.perf.model.modelId !== (job.orchestrator ? 'run-default' : 'configured-default')) process.exit(21);
+      if (job.agents.sec.model.modelId !== (job.orchestrator ? 'claude-sonnet-4-5' : 'final-review')) process.exit(22);
       if (!job.orchestrator) {
         send({ type: 'response', command: 'run', id: job.id, success: true, data: { report: 'Final audit', outputs: { sec: 'Final audit' } } });
         rl.close();
         return;
       }
+      if (job.orchestrator.model.modelId !== 'lead' || job.agents.extra.model.modelId !== 'worker') process.exit(23);
       if (!job.orchestrator.canBashRunner || job.agents.sec.canBashRunner || job.agents.perf.canBashRunner) process.exit(20);
       if (job.agents.sec.thinkingLevel !== 'medium' || job.agents.sec.description !== 'Security specialist') process.exit(7);
       if (job.stageContext !== 'all' || job.stages.length !== 1 || job.stages[0].parallel.join(',') !== 'sec,perf') process.exit(8);
@@ -1706,7 +1743,18 @@ else if (has('config')) {
 }`,
 	);
 
-	const out = ok(["run", "demo", "deep-check", "Run full audit"]);
+	const out = ok([
+		"run",
+		"demo",
+		"deep-check",
+		"--model",
+		"openai-codex/run-default",
+		"--agent-model",
+		"orchestrator=openai-codex/lead",
+		"--agent-model",
+		"extra=openai-codex/worker",
+		"Run full audit",
+	]);
 	const id = /Run: ([0-9a-f]{32})/.exec(out)![1];
 	assert.match(out, /\[agent:sec\] checked auth/);
 	assert.match(out, /\[agent:perf\] checked queries/);
@@ -1723,7 +1771,7 @@ else if (has('config')) {
 	delete manifest.orchestrator;
 	manifest.stages.push({ name: "report", parallel: ["sec"] });
 	writeJson(manifestFile, manifest);
-	const direct = ok(["run", "demo", "deep-check", "Run direct audit"]);
+	const direct = ok(["run", "demo", "deep-check", "--agent-model", "sec=anthropic/final-review", "Run direct audit"]);
 	const directId = /Run: ([0-9a-f]{32})/.exec(direct)![1];
 	const dir = join(app, "state/runs", directId);
 	assert.match(direct, /\[agent:sec\] Final audit/);
