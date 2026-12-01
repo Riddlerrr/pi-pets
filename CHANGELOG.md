@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 — 2026-12-01
+
+- Linux x64: run actions with `--model antigravity-acp/<model-id>`, including `gemini-4-carbon`. Antigravity uses a dedicated Docker profile; review commands still run through the action’s permitted tools. Unavailable models fail without fallback.
+- Use `pistick auth login antigravity-acp` to sign in with Google and `pistick auth check antigravity-acp/gemini-4-carbon` to verify access with a live model call. No host Pi refresh token or Google API key is required.
+
 ## 0.6.0 — 2026-11-30
 
 - `pistick run` accepts `--model PROVIDER/MODEL` for the run default and repeatable `--agent-model NAME=PROVIDER/MODEL` for individual agents. `resume` and `continue` retain those choices.
