@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 — 2026-12-01
+
+- Fix `pistick auth login antigravity-acp` failing before it displays the Google sign-in URL. The login helper now runs from a private temporary directory; `/tmp` remains non-executable. Auth checks, review containers, and stored credentials are unchanged.
+
 ## 0.7.1 — 2026-12-01
 
 - Fix `EACCES` opening `/app/service.mjs` before Google login when the Antigravity image is built from private installer files. The container still runs as a non-root user; credential permissions are unchanged. After updating, rerun `pistick auth login antigravity-acp` to rebuild the image.
