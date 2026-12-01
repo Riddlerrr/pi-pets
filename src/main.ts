@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { createAction, listActions, validateAllActions } from "./actions.ts";
+import { checkAntigravity, loginAntigravity } from "./antigravity.ts";
 import { publicAssets, STATE, tryLock } from "./platform.ts";
 import {
 	activeRunIds,
@@ -25,6 +26,7 @@ import { update, withReleaseLock } from "./update.ts";
 import { createProject, getProject, listProjects } from "./workspace.ts";
 
 const usage = {
+	auth: "auth (login antigravity-acp | check antigravity-acp/MODEL)",
 	create: "create (project NAME [--repo URL] | action NAME [--project PROJECT])",
 	projects: "projects",
 	show: "show RUN_ID",
@@ -73,7 +75,8 @@ type Command =
 	| { cmd: "diff"; id: string }
 	| { cmd: "cleanup"; days: number; dry: boolean }
 	| { cmd: "doctor" | "projects" | "update" }
-	| { cmd: "build" | "image-status" };
+	| { cmd: "acp-check"; modelId: string }
+	| { cmd: "build" | "image-status" | "acp-login" };
 
 function promptFlags<const T extends Record<string, { type: "string" | "boolean"; multiple?: boolean }>>(
 	args: string[],
@@ -105,6 +108,11 @@ function parse(cmd: string, args: string[]): Command {
 	const flags = <const T extends Record<string, { type: "string" | "boolean"; multiple?: boolean }>>(options: T) =>
 		parseArgs({ args, options, allowPositionals: true });
 	switch (cmd) {
+		case "auth":
+			if (args.length === 2 && args[0] === "login" && args[1] === "antigravity-acp") return { cmd: "acp-login" };
+			if (args.length === 2 && args[0] === "check" && /^antigravity-acp\/[^\s\x00-\x1f]+$/.test(args[1]))
+				return { cmd: "acp-check", modelId: args[1].slice("antigravity-acp/".length) };
+			break;
 		case "create": {
 			const { positionals: p, values: v } = flags({
 				repo: { type: "string" },
@@ -250,6 +258,12 @@ export async function main(rawArgs: string[]) {
 	fs.mkdirSync(join(STATE, "runs"), { recursive: true, mode: 0o700 });
 	if ("id" in action) action.id = resolveRunId(action.id);
 	switch (action.cmd) {
+		case "acp-check":
+			checkAntigravity(action.modelId);
+			return 0;
+		case "acp-login":
+			loginAntigravity();
+			return 0;
 		case "create-project":
 			console.log("Created:", await createProject(action.name, action.repo));
 			console.error("Project creation skill:", join(publicAssets, "skills/pi-stick/project-create/SKILL.md"));

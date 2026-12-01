@@ -15,6 +15,7 @@ import {
 	runHook,
 } from "./actions.ts";
 import { executeAgentContainer } from "./agent-rpc.ts";
+import { withAntigravity } from "./antigravity.ts";
 import { removeOrphanAgent } from "./container.ts";
 import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, touch, tryLock } from "./platform.ts";
 import { needsSession, type Phase, pendingEffect, readState, saveState, tryReadState } from "./run-state.ts";
@@ -412,20 +413,24 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 			if (needsSession(cfg)) requireSession(id);
 			else fs.mkdirSync(join(dir, "session"), { recursive: true, mode: 0o700 });
 			advance("agent-started");
-			const result = await executeAgentContainer(
-				task,
-				jobPayload,
-				(agentName) => policyForAgent(action, agentName),
-				(line, agentName) => status(dir, line, agentName),
-				(provider, signal) => {
-					const spec = modelSpecs.find((s) => parseModelSpec(s).provider === provider);
-					if (!spec || auth.credentials[provider].authType !== "oauth") throw Error("OAuth refresh not permitted");
-					return exportAccessLease(spec, "oauth", signal);
-				},
-				(usage) => {
-					cfg.usage = usage;
-					saveState(dir, cfg);
-				},
+			const result = await withAntigravity(id, auth.acpIds, (channel) =>
+				executeAgentContainer(
+					task,
+					jobPayload,
+					(agentName) => policyForAgent(action, agentName),
+					(line, agentName) => status(dir, line, agentName),
+					(provider, signal) => {
+						const spec = modelSpecs.find((s) => parseModelSpec(s).provider === provider);
+						if (!spec || auth.credentials[provider]?.authType !== "oauth")
+							throw Error("OAuth refresh not permitted");
+						return exportAccessLease(spec, "oauth", signal);
+					},
+					(usage) => {
+						cfg.usage = usage;
+						saveState(dir, cfg);
+					},
+					channel,
+				),
 			);
 
 			// Publish a complete immutable turn, then switch both compatibility paths together.

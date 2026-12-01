@@ -196,7 +196,7 @@ Each action directory contains `action.json` (validated against `action.schema.j
 - **Permissions & scratch isolation**: All agents in a task share the checkout at `/workspace/repo`, the same path used by `bash` in `runner`. Repo-relative paths work in file tools and in the runner’s default working directory. `read-only` agents cannot modify the checkout via file tools, but each agent gets its own writable `/scratch/<agent-name>` directory (visible in both containers) for ad-hoc test scripts and experiments. Codemode saves truncated output and images under the calling agent’s scratch directory. Changes in Git's tracked-file status produce a warning after all-read-only batches and after a read-only orchestrator turn without `delegate`. The latter skips orchestrators with delegation because a worker may legitimately write to the shared checkout. This check does not inspect untracked files or enforce filesystem permissions.
 - **File search**: The native `grep` and `find` tools are off by default for all agents. To enable either one, include it in that agent’s `tools` list alongside the other tools it needs (an explicit list replaces the defaults). Both use ripgrep in the agent container. Directory searches respect `.gitignore` and skip `.git` and `node_modules`. `find.query` filters relative paths by literal substring, not glob. `grep` is literal by default; `regex: true` uses ripgrep's default regex syntax, which does not support JavaScript lookaround or backreferences. In Codemode, `find` returns `{ files, truncated }` (paths relative to the search directory) and `grep` returns `{ matches, truncated }` (formatted match lines). If `truncated` is true, narrow the search; neither tool paginates.
 - **Trusted host hooks**: `prepare` runs on the host before starting the project stack (and can write read-only files into `$PI_STICK_CONTEXT`, mounted at `/context:ro`). `after` runs after completion with paths to the report and `changes.patch`.
-- **Models & auth**: Each agent can specify any `provider/modelId` supported by local Pi. When local credential type metadata is absent, the host asks Pi with `pi auth check --json`. Credentials are exported via `pi auth print-api-key` or `pi auth print-bearer-token` and passed to the ephemeral container strictly over stdin. During a run, only providers for which Pi exported an OAuth bearer at startup can renew it.
+- **Models & auth**: Use `provider/modelId` from a built-in Pi provider, or the dedicated Antigravity integration below. Arbitrary host Pi extensions are not loaded. For built-in providers, when local credential type metadata is absent, the host asks Pi with `pi auth check --json`. Credentials are exported via `pi auth print-api-key` or `pi auth print-bearer-token` and passed to the ephemeral container strictly over stdin. During a run, only providers for which Pi exported an OAuth bearer at startup can renew it.
 
 ## Run and manage tasks
 
@@ -228,6 +228,25 @@ These flags do not edit the action or settings. Each worker uses its selected mo
 Public commands accepting `RUN_ID` also accept a unique prefix of at least eight lowercase hex digits. Ambiguous prefixes never select a run.
 
 For `run` and `continue`, `-h` and `--help` show usage before the first prompt word and are literal text after it. Use `--` to end option parsing when the prompt itself starts with a flag: `pistick run my-app my-action -- --help`.
+
+### Google Antigravity (Linux x86-64)
+
+Antigravity uses a separate Google account session managed by the official ACP server, not a Gemini API key or a bearer token exported by host Pi. In dev mode:
+
+```sh
+./pistick-dev containers build
+./pistick-dev auth login antigravity-acp
+./pistick-dev auth check antigravity-acp/gemini-4-carbon
+./pistick-dev run my-app simple-review --model antigravity-acp/gemini-4-carbon 'Review HEAD~1..HEAD'
+```
+
+Use an existing project and trusted review action. For an installed build use `pistick` instead of `./pistick-dev`. `auth login` builds the optional image (including the checksum-pinned Google ACP 1.5.2 Linux x64 download). Open the Google link in a browser and paste the **final localhost URL** into the hidden terminal prompt, never into chat or a report. Subsequent containers reuse this login; the default dev home uses the `pi-stick-dev-acp-google` Docker volume. Removing the volume forgets the login. Regular built-in providers do not require this image or login.
+
+`auth check` (also available as `npm run test:antigravity:live`) is a **live, quota-consuming** inference with a fixed harmless prompt and no project or tools. Use an exact model ID advertised by Antigravity; selecting an unavailable model never falls back to another model. The adapter uses the server's default reasoning effort. Auth failures, unavailable models and quota/rate limits are separate diagnostics.
+
+Only the ACP container mounts the profile. It has no checkout, host Pi/Gemini configuration, or Docker socket. Its pinned server disables all native tools; the Pi extension's loopback MCP bridge returns action tool requests over a run-private Unix socket. The ordinary pistick tool policy still decides where commands run. `pistick kill RUN_ID` stops both containers; interrupting `follow` alone is not a run cancellation.
+
+### Run lifecycle
 
 A new task clones the local project checkout and points its `origin` at `project.json`’s `source` before running the `prepare` hook. Use a credential helper or SSH key; source URLs with embedded credentials, a query string, or a fragment are rejected. `--ref` uses a locally available commit or branch first; only a missing ref triggers a fetch from `origin`. It does not refresh existing branches or update the shared project checkout. For manually configured projects without `project.json`, `origin` remains the local project checkout.
 

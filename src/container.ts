@@ -1,10 +1,19 @@
-import { command, devMode, run } from "./platform.ts";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { command, devMode, run, STATE } from "./platform.ts";
 
 export const IMAGE = process.env.PI_STICK_IMAGE || (devMode ? "pi-stick:dev" : "pi-stick:current");
 
 export const agentName = (id: string) => `pi-stick-agent-${id}`;
 
+export const acpChannelDir = (id: string) => join(STATE, "runs", id, "acp-channel");
+
 export function removeOrphanAgent(id: string) {
+	for (const name of [agentName(id), `pi-stick-acp-${id}`]) removeOwnedContainer(id, name);
+	rmSync(acpChannelDir(id), { recursive: true, force: true });
+}
+
+function removeOwnedContainer(id: string, name: string) {
 	const opts = { timeout: 5000, killSignal: "SIGKILL" } as const;
 	const lookup = () =>
 		command(
@@ -14,7 +23,7 @@ export function removeOrphanAgent(id: string) {
 				"-a",
 				"--no-trunc",
 				"--filter",
-				`name=^/${agentName(id)}$`,
+				`name=^/${name}$`,
 				"--format",
 				'{{.ID}} {{.Label "pi-stick.run"}}',
 			],
@@ -26,7 +35,7 @@ export function removeOrphanAgent(id: string) {
 	if (!found) return;
 	const [container, owner] = found.split(" ");
 	if (!/^[0-9a-f]{64}$/.test(container) || owner !== id)
-		throw Error(`Cannot verify ownership of ${agentName(id)}; refusing to remove it`);
+		throw Error(`Cannot verify ownership of ${name}; refusing to remove it`);
 	try {
 		run(["docker", "rm", "-f", container], opts);
 	} catch (err) {

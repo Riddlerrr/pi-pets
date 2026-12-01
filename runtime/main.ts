@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 
+import { acpProviderId, antigravityProvider } from "./antigravity.ts";
 import { createModels, getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
@@ -199,7 +200,10 @@ for (const provider of allProviders) {
 	}
 }
 
-for (const spec of [job.orchestrator, ...Object.values(job.agents ?? {})]) {
+const specs = [job.orchestrator, ...Object.values(job.agents ?? {})];
+const acpIds = specs.flatMap((spec) => (spec?.model.provider === acpProviderId ? [spec.model.modelId] : []));
+if (acpIds.length) models.setProvider(antigravityProvider(acpIds, (message) => send({ type: "progress", message })));
+for (const spec of specs) {
 	if (!spec) continue;
 	const model = models.getModel(spec.model.provider, spec.model.modelId);
 	if (!model)

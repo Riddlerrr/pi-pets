@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import type { CredentialPayload } from "../runtime/protocol.ts";
 import { type HostMessage, isRequest, type Job, RUN, readRuntime } from "../runtime/protocol.ts";
+import { checkAntigravityProfile } from "./antigravity.ts";
 import { agentName, IMAGE, isolatedRun } from "./container.ts";
 import {
 	ASSETS,
@@ -31,6 +32,7 @@ export interface ModelSpec {
 }
 
 export interface ResolvedAuth {
+	acpIds: string[];
 	models: Job["models"];
 	credentials: Record<string, CredentialPayload>;
 }
@@ -106,12 +108,19 @@ export async function exportAccessLease(model: string, authType: "oauth" | "api_
 
 export async function resolveModels(specs: string[]): Promise<ResolvedAuth> {
 	const parsed = specs.map(parseModelSpec);
-	const catalog = readLocalCatalog();
-	const authTypes = readAuthTypes();
+	const acpIds = new Set<string>();
+	let catalog: ReturnType<typeof readLocalCatalog> | undefined;
+	let authTypes: ReturnType<typeof readAuthTypes> | undefined;
 	const models: Job["models"] = {};
 	const credentials: ResolvedAuth["credentials"] = Object.create(null);
 
 	for (const { provider, modelId, raw } of parsed) {
+		if (provider === "antigravity-acp") {
+			acpIds.add(modelId); // Google credentials belong only to the ACP container.
+			continue;
+		}
+		catalog ??= readLocalCatalog();
+		authTypes ??= readAuthTypes();
 		const catalogEntry = catalog[provider]?.models?.find((m) => m.id === modelId);
 		if (catalogEntry) {
 			models[provider] ??= [];
@@ -125,7 +134,7 @@ export async function resolveModels(specs: string[]): Promise<ResolvedAuth> {
 			credentials[provider] = { ...(await exportAccessLease(raw, authType)), authType };
 		}
 	}
-	return { models, credentials };
+	return { models, credentials, acpIds: [...acpIds] };
 }
 
 export interface EphemeralContainerOptions {
@@ -138,11 +147,13 @@ export interface EphemeralContainerOptions {
 	skills?: string;
 	sessions?: string;
 	tmpfsProbe?: boolean;
+	acpChannel?: string;
 }
 
 export function ephemeralArgs(opts: EphemeralContainerOptions): string[] {
 	const args = isolatedRun(opts.network);
 	if (opts.runId) args.push("--name", agentName(opts.runId), "--label", `pi-stick.run=${opts.runId}`);
+	if (opts.acpChannel) args.push("--mount", `type=bind,src=${opts.acpChannel},dst=/channel,readonly`);
 	if (opts.tmpfsProbe) {
 		const uid = process.getuid?.();
 		args.push(
@@ -256,10 +267,13 @@ export async function doctor(extraChecks: Array<[string, () => unknown | Promise
 		["Ephemeral runtime self-check (Git, durable SQLite, Codemode, JSONL RPC; no model call)", () => probe(IMAGE)],
 		[
 			settings.default_model
-				? `Pi default model auth (${settings.default_model})`
+				? `Default model auth (${settings.default_model}; no model call)`
 				: "Pi default model (not set; configure per action or in settings.json)",
 			async () => {
-				if (settings.default_model) await resolveModels([settings.default_model]);
+				if (settings.default_model) {
+					const { acpIds } = await resolveModels([settings.default_model]);
+					if (acpIds.length) checkAntigravityProfile();
+				}
 			},
 		],
 		[

@@ -21,9 +21,11 @@ export async function executeAgentContainer(
 	onProgress: (line: string, agent?: string) => void,
 	refreshToken: (provider: string, signal: AbortSignal) => Promise<AccessLease>,
 	onUsage: (usage: UsageState) => void,
+	acpChannel?: string,
 ): Promise<AgentRunResult> {
 	const argv = ephemeralArgs({
 		runId: task.id,
+		acpChannel,
 		network: task.network(),
 		workspace: task.workspace,
 		scratch: task.scratch,
