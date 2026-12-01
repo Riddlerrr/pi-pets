@@ -53,7 +53,19 @@ export function loginAntigravity() {
 		image,
 		join(ASSETS, "antigravity"),
 	]);
-	run([...args, "-t", image, "sh", "-c", "stty -echo && exec node /app/service.mjs login"]);
+	// HeadlessOAuthRelay executes a temporary browser helper; keep /tmp noexec.
+	run([
+		...args,
+		"--tmpfs",
+		`/login-tmp:rw,exec,nosuid,nodev,size=16m,mode=0700,uid=${process.getuid?.()}`,
+		"--env",
+		"TMPDIR=/login-tmp",
+		"-t",
+		image,
+		"sh",
+		"-c",
+		"stty -echo && exec node /app/service.mjs login",
+	]);
 }
 
 export async function withAntigravity<T>(runId: string, ids: string[], execute: (channel?: string) => Promise<T>) {
