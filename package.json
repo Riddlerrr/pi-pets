@@ -34,5 +34,5 @@
     "test:antigravity:live": "./pistick-dev auth check antigravity-acp/gemini-4-carbon",
     "test:docker-recovery": "bash test/integration/docker-recovery.sh"
   },
-  "version": "0.7.0"
+  "version": "0.7.1"
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — 2026-12-01
+
+- Fix `EACCES` opening `/app/service.mjs` before Google login when the Antigravity image is built from private installer files. The container still runs as a non-root user; credential permissions are unchanged. After updating, rerun `pistick auth login antigravity-acp` to rebuild the image.
+
 ## 0.7.0 — 2026-12-01
 
 - Linux x64: run actions with `--model antigravity-acp/<model-id>`, including `gemini-4-carbon`. Antigravity uses a dedicated Docker profile; review commands still run through the action’s permitted tools. Unavailable models fail without fallback.
