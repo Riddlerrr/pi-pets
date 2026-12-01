@@ -30,6 +30,7 @@
     "check": "npm run lint && tsc --noEmit",
     "lint": "biome check --error-on-warnings .",
     "test": "node --test test/*.test.ts && bash test/scripts/install.sh",
+    "test:antigravity:permissions": "bash test/integration/antigravity-permissions.sh",
     "test:antigravity:live": "./pistick-dev auth check antigravity-acp/gemini-4-carbon",
     "test:docker-recovery": "bash test/integration/docker-recovery.sh"
   },
