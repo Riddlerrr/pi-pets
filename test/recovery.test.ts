@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import test, { type TestContext } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
@@ -14,6 +15,7 @@ import { closed, runId } from "../src/platform.ts";
 function stageFixture(
 	t: TestContext,
 	failure:
+		| "none"
 		| "interrupt-stage"
 		| "interrupt-third"
 		| "empty-final"
@@ -524,6 +526,20 @@ test("an unavailable pinned subagent model fails explicitly before any model req
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /Configured model unavailable for worker: groq\/missing-model/);
 	assert.ok(!fs.existsSync(join(dir, "requests")));
+});
+
+test("resume migrates a Pi 1.7 session without rerunning its completed worker", async (t) => {
+	const { run, dir, job } = stageFixture(t, "none");
+	// Captured at 9050a5e: run stageFixture with this ID, then VACUUM INTO a copy after SIGKILL at B.
+	const id = "17000000000000000000000000000000";
+	const fixture = fs.readFileSync(new URL("./fixtures/pi-1.7-stage.db.gz", import.meta.url));
+	fs.writeFileSync(join(dir, `${id}.sqlite`), gunzipSync(fixture));
+	const resumed = await run({ ...job, id, requestId: id });
+	assert.equal(resumed.status, 0, resumed.stderr + resumed.stdout);
+	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "B\nroot\n");
+	const { outputs, report } = JSON.parse(resumed.stdout.trim().split("\n").at(-1)!).data;
+	assert.equal(outputs.worker, "answer-A\n\n---\n\nanswer-B");
+	assert.equal(report, "answer-root");
 });
 
 test("after process death, resume restores the first stage's output and completes the second", async (t) => {
