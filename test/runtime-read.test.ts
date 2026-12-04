@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -55,4 +55,9 @@ test("read uses Pi line ranges, bounded output and image results inside the agen
 	assert.match(block.mimeType, /^image\/(png|jpeg|webp)$/);
 	assert.ok(block.data.length > 0);
 	assert.deepEqual(image.structuredOutput, { ...block, note: image.diagnostics?.[0].message });
+
+	await copyFile(new URL("./fixtures/wide-screen.png", import.meta.url), join(dir, "screen.png"));
+	const screen = await read("screen.png");
+	assert.equal(screen.output?.[0]?.type, "image");
+	assert.match(screen.diagnostics?.[0].message ?? "", /Resized from 2400x1200 to 2000x1000/);
 });
