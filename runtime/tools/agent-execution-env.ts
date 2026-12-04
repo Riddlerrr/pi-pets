@@ -62,6 +62,7 @@ export class AgentExecutionEnv implements ExecutionEnv {
 	appendFile = unsupported;
 	truncateFile = unsupported;
 	flushFile = unsupported;
+	flushDir = unsupported;
 	renameFile = unsupported;
 	listDir = unsupported;
 	openDirReader = unsupported;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Updated the agent runtime and Antigravity sidecar to [Pi 1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0). Rebuild the agent image with `pistick containers build`. Pi migrates existing SQLite sessions when it opens them; back up sessions before resuming if you need to roll back to Pi 1.7.0.
+
 ## 0.7.2 — 2026-12-01
 
 - Fix `pistick auth login antigravity-acp` failing before it displays the Google sign-in URL. The login helper now runs from a private temporary directory; `/tmp` remains non-executable. Auth checks, review containers, and stored credentials are unchanged.
