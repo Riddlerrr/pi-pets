@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — 2026-12-04
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0). Rebuild the agent image with `pistick containers build`. Pi migrates existing SQLite sessions when it opens them; back up sessions before resuming if you need to roll back to Pi 1.7.0.
+
+- Large screenshots and photos now use Pi Images for resizing before they reach the model, reducing memory use. Resized images still report their original and final dimensions.
 
 ## 0.7.2 — 2026-12-01
 
