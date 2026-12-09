@@ -54,6 +54,7 @@ import {
 	readJob,
 	readReply,
 } from "./protocol.ts";
+import { connectMcp } from "./mcp.ts";
 import { runtimeCredentials } from "./auth.ts";
 import { type AgentContext, CONTAINER_REPO_DIR, SCRATCH_DIR, createPathResolver } from "./paths.ts";
 import { AgentExecutionEnv } from "./tools/agent-execution-env.ts";
@@ -589,7 +590,7 @@ const mainExtension = defineExtension({
 					emitProgress(`delegate: [${names}]`, agentLabel);
 				} else if (call.name === "bash" && typeof call.arguments?.command === "string")
 					emitProgress(`bash: ${JSON.stringify(call.arguments.command.slice(0, 200))}`, agentLabel);
-				else if (typeof call.arguments?.path === "string")
+				else if (!call.name.startsWith("mcp__") && typeof call.arguments?.path === "string")
 					emitProgress(`${call.name}: ${JSON.stringify(call.arguments.path.slice(0, 200))}`, agentLabel);
 				else emitProgress(call.name, agentLabel);
 			},
@@ -598,6 +599,12 @@ const mainExtension = defineExtension({
 	tools: [...toolMap.values()],
 });
 registry.install(mainExtension);
+const mcp = await connectMcp(job.mcpServers).catch((err: unknown) => {
+	const message = err instanceof RunFailure ? err.message : "MCP initialization failed";
+	send({ type: "response", command: "run", id: job.id, success: false, error: message });
+	throw new RunFailure(message);
+});
+for (const extension of mcp.extensions) registry.install(extension);
 
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
 const codemodeExtension = createCodemodeExtension({ sandbox, models: false });
@@ -607,8 +614,14 @@ registry.install(fitImagesExtension);
 
 function selectToolsAndExtensions(toolNames: string[]) {
 	const wantCodemode = toolNames.includes("codemode");
-	const extensions = [mainExtension, ...(wantCodemode ? [codemodeExtension] : []), fitImagesExtension];
-	const selectedTools: ToolRegistration[] = [];
+	const mcpExtensions = toolNames.includes("mcp") ? mcp.extensions : [];
+	const extensions = [
+		mainExtension,
+		...(wantCodemode ? [codemodeExtension] : []),
+		fitImagesExtension,
+		...mcpExtensions,
+	];
+	const selectedTools: ToolRegistration[] = mcpExtensions.flatMap((extension) => extension.tools ?? []);
 	for (const name of toolNames) {
 		const t = toolMap.get(name);
 		if (t) selectedTools.push(t);
@@ -708,6 +721,7 @@ try {
 	rl.close();
 	await sandbox.close();
 	await h.close(BACKGROUND_CONTEXT);
+	await mcp.close();
 	protocol.signal.throwIfAborted();
 }
 

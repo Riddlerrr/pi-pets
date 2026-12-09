@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -60,7 +62,7 @@ function stageFixture(
 	};
 	const id = runId();
 	const job = {
-		type: "run.v2",
+		type: "run.v3",
 		project: "demo",
 		systemPrompt: "Pinned operator guidance",
 		projectNotes: "Pinned project notes",
@@ -248,6 +250,66 @@ test("runtime requires a real checkout directory", async (t) => {
 		assert.equal(result.stdout, "");
 	}
 	assert.ok(!fs.existsSync(join(dir, `${job.id}.sqlite`)));
+});
+
+test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents", async (t) => {
+	const { job, run, stub } = stageFixture(t);
+	const calls: string[] = [];
+	const server = createServer(async (req, res) => {
+		let body = "";
+		for await (const chunk of req) body += chunk;
+		const { method, params, id } = JSON.parse(body);
+		if (id === undefined) return res.writeHead(202).end();
+		let result: unknown;
+		if (method === "initialize")
+			result = {
+				protocolVersion: "2025-11-25",
+				capabilities: { tools: {} },
+				serverInfo: { name: "docs", version: "1" },
+			};
+		else if (method === "tools/list")
+			result = {
+				tools: [
+					{
+						name: "lookup",
+						inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] },
+					},
+				],
+			};
+		else if (method === "tools/call" && params.name === "lookup") {
+			calls.push(params.arguments.key);
+			result = { content: [{ type: "text", text: `found-${params.arguments.key}` }] };
+		}
+		res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => server.close());
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+	job.stages = [{ name: "check", prompt: "Check", parallel: ["sibling"] }];
+	job.orchestrator.tools = ["codemode", "mcp"];
+	job.agents.sibling.tools = ["codemode"];
+	fs.writeFileSync(
+		stub,
+		`const http = fetch;
+	globalThis.fetch = async (input, init) => {
+		if (String(input) === ${JSON.stringify(url)}) return http(input, init);
+		const {messages, tools} = JSON.parse(init.body);
+		const worker = messages.some(m => m.role === 'system' && m.content.includes('Sibling instructions'));
+		const direct = 'mcp__docs__lookup';
+		if (tools.some(t => t.function.name === direct) === worker) throw Error('Wrong MCP tool access');
+		const results = messages.filter(m => m.role === 'tool').map(m => m.content);
+		const next = worker ? [['codemode',{code:'try { await tools.mcp__docs__lookup({key:"forbidden"}); return "allowed" } catch { return "denied" }'}]] : [[direct,{key:'direct'}],['codemode',{code:'return await tools.mcp__docs__lookup({key:"nested"})'}]];
+		const call = next[results.length];
+		const delta = call ? {role:'assistant',tool_calls:[{index:0,id:'call'+results.length,type:'function',function:{name:call[0],arguments:JSON.stringify(call[1])}}]} : {role:'assistant',content:results.join(' ')};
+		return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:call?'tool_calls':'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
+	};`,
+	);
+	const result = await run({ ...job, mcpServers: { docs: { url } } });
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.deepEqual(calls, ["direct", "nested"]);
+	const { report, outputs } = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data;
+	assert.match(report, /found-direct.*found-nested/s);
+	assert.match(outputs.sibling, /denied/);
 });
 
 test("delegate rejects a repeated agent before dispatch, even with different prompts", async (t) => {

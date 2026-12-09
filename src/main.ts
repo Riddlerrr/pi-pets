@@ -31,7 +31,7 @@ const usage = {
 	projects: "projects",
 	show: "show RUN_ID",
 	actions: "actions [--project PROJECT]",
-	run: "run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--keep-up] [PROMPT]",
+	run: "run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--mcp-config FILE] [--keep-up] [PROMPT]",
 	runs: "runs [--all]",
 	follow: "follow RUN_ID",
 	kill: "kill RUN_ID",
@@ -64,6 +64,7 @@ type Command =
 			inputs: string[];
 			model?: string;
 			agentModels?: string[];
+			mcpConfig?: string;
 			keepUp: boolean;
 			prompt: string;
 	  }
@@ -141,6 +142,7 @@ function parse(cmd: string, args: string[]): Command {
 					input: { type: "string", multiple: true },
 					model: { type: "string" },
 					"agent-model": { type: "string", multiple: true },
+					"mcp-config": { type: "string" },
 					"keep-up": { type: "boolean" },
 				},
 				2,
@@ -155,6 +157,7 @@ function parse(cmd: string, args: string[]): Command {
 					inputs: v.input ?? [],
 					model: v.model,
 					agentModels: v["agent-model"],
+					mcpConfig: v["mcp-config"],
 					keepUp: v["keep-up"] === true,
 					prompt: p.slice(2).join(" "),
 				};
@@ -294,6 +297,7 @@ export async function main(rawArgs: string[]) {
 					rawInputs: action.inputs,
 					model: action.model,
 					agentModels: action.agentModels,
+					mcpConfig: action.mcpConfig,
 					promptText: action.prompt,
 					keepUp: action.keepUp,
 				}),

@@ -34,6 +34,7 @@ function reservedProjectPath(dir: string) {
 		[
 			STATE,
 			join(ROOT, "actions"),
+			join(ROOT, "mcp-credentials"),
 			...(managed ? [join(ROOT, "releases")] : []),
 			join(ROOT, "skills"),
 			...[".git", "project-template", "skills", "prompts", "runtime"].map((name) => join(ASSETS, name)),

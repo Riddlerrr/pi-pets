@@ -856,7 +856,7 @@ test("agent-runtime offline self-check exercises canonical paths, scratch, concu
 	const seenMethods: string[] = [];
 	let ready = false;
 	const id = runId();
-	child.stdin.write(`${JSON.stringify({ type: "run.v2", id, check: true, models: {}, credentials: {} })}\n`);
+	child.stdin.write(`${JSON.stringify({ type: "run.v3", id, check: true, models: {}, credentials: {} })}\n`);
 	for await (const line of lines) {
 		const msg = JSON.parse(line);
 		if (typeof msg.id === "string" && ["ps", "logs", "exec", "check_clean", "restart"].includes(msg.type)) {
@@ -1240,6 +1240,13 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 	fs.writeFileSync(join(app, "SYSTEM.md"), "LOCAL DEFAULT\n");
 	fs.writeFileSync(join(app, "APPEND_SYSTEM.md"), "LOCAL ADDENDUM\n");
 	fs.writeFileSync(join(projectDir, "AGENTS.md"), "PINNED PROJECT NOTES");
+	const mcpConfig = join(tmp, "run-mcp.json");
+	const url = "https://docs.example/mcp";
+	writeJson(join(projectDir, "mcp.json"), { mcpServers: { other: { url: "http://other/mcp" } } });
+	writeJson(mcpConfig, { mcpServers: { docs: { url, credential: "docs" } } });
+	fs.mkdirSync(join(app, "mcp-credentials"));
+	const secret = join(app, "mcp-credentials/docs.json");
+	fs.writeFileSync(secret, JSON.stringify({ url, token: "secret-fixture-token" }), { mode: 0o600 });
 	fs.writeFileSync(join(actionDir, "instructions.md"), "PINNED INSTRUCTIONS");
 	fs.writeFileSync(
 		prepareScript,
@@ -1268,7 +1275,7 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 			thinkingLevel: "high",
 			instructions: "instructions.md",
 			mode: "read-write",
-			tools: ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps"],
+			tools: ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps", "mcp"],
 			allowedServices: ["runner"],
 		},
 	});
@@ -1353,8 +1360,9 @@ if (has('git') && a[0] === 'run') {
   rl.on('line', line => {
     const m = JSON.parse(line);
     if (!job) {
-      if (m.type !== 'run.v2') process.exit(12);
+      if (m.type !== 'run.v3') process.exit(12);
       job = m;
+      if (job.mcpServers.docs.url !== 'https://docs.example/mcp' || job.mcpServers.docs.token !== (job.continueRun ? 'rotated-mcp-token' : 'secret-fixture-token') || Object.keys(job.mcpServers).length !== 1) process.exit(24);
       const skillTree = a.find(x => x.endsWith(':/skills:ro')).slice(0, -':/skills:ro'.length);
       if (job.skillCatalog.length !== 1 || job.skillCatalog[0]?.description !== 'Demo workflow' || JSON.stringify(job.skillCatalog).includes('PINNED BODY') || !fs.readFileSync(skillTree + '/demo-skill/SKILL.md','utf8').includes('PINNED BODY')) process.exit(23);
       if (job.systemPrompt !== 'LOCAL DEFAULT\\n\\nLOCAL ADDENDUM') process.exit(13);
@@ -1425,6 +1433,8 @@ if (has('git') && a[0] === 'run') {
 		"openai-codex/gpt-6.2-sol",
 		"--input",
 		"ticket=ISSUE-42",
+		"--mcp-config",
+		mcpConfig,
 		"Fix",
 		"-h",
 		"bug",
@@ -1492,6 +1502,8 @@ if (has('git') && a[0] === 'run') {
 	fs.writeFileSync(join(runPath, "context/reports/updated-context.md"), "new context");
 	fs.symlinkSync(projectDir, join(runPath, "context/linked"));
 	stub("pi", "console.log('fresh-token')");
+	fs.unlinkSync(mcpConfig);
+	fs.writeFileSync(secret, JSON.stringify({ url, token: "rotated-mcp-token" }));
 
 	// Continue run with follow-up prompt
 	const cfgPath = join(runPath, "run.json");
@@ -1715,7 +1727,7 @@ else if (has('config')) {
   rl.on('line', line => {
     const m = JSON.parse(line);
     if (!job) {
-      if (m.type !== 'run.v2') process.exit(12);
+      if (m.type !== 'run.v3') process.exit(12);
       job = m;
       if (!job.systemPrompt.includes('Prefer available file tools')) process.exit(13);
       if (job.credentials['openai-codex'].token !== 'codex-token-fixture') process.exit(3);
@@ -1848,7 +1860,7 @@ for (const end of ["duplicate", "EOF", "report", "hang"] as const) {
 		const result = executeAgentContainer(
 			task,
 			{
-				type: "run.v2",
+				type: "run.v3",
 				project: "demo",
 				systemPrompt: "",
 				projectNotes: null,

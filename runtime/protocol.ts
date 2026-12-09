@@ -10,7 +10,7 @@ export interface CredentialPayload extends AccessLease {
 	authType?: "oauth" | "api_key";
 }
 
-export const RUN = "run.v2";
+export const RUN = "run.v3";
 // Only operator-safe summaries belong in a run failure, never raw provider or tool errors.
 export class RunFailure extends Error {}
 export interface AgentRuntimeSpec {
@@ -32,7 +32,21 @@ export interface SkillEntry {
 }
 export const validSkillName = (name: string) => name.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
 
+export interface McpConnection {
+	url: string;
+	token?: string;
+}
+
+export const validMcpName = (name: unknown): name is string => typeof name === "string" && validSkillName(name);
+
+export function validMcpEndpoint(value: unknown): value is string {
+	if (typeof value !== "string" || !/^https?:\/\//.test(value) || /[?#\\\s]/.test(value)) return false;
+	const url = URL.parse(value);
+	return !!url && !url.username && !url.password;
+}
+
 interface ActionFields {
+	mcpServers?: Record<string, McpConnection>;
 	project: string;
 	systemPrompt: string;
 	projectNotes: string | null;
@@ -198,6 +212,20 @@ function assertJob(m: unknown): asserts m is Job {
 				))
 		)
 			invalid("run.skillCatalog");
+		if (
+			m.mcpServers !== undefined &&
+			(!record(m.mcpServers) ||
+				!Object.entries(m.mcpServers).every(
+					([name, v]) =>
+						validMcpName(name) &&
+						record(v) &&
+						validMcpEndpoint(v.url) &&
+						Object.keys(v).every((k) => k === "url" || k === "token") &&
+						(v.token === undefined ||
+							(v.url.startsWith("https://") && typeof v.token === "string" && /^[\x21-\x7e]+$/.test(v.token))),
+				))
+		)
+			invalid("run.mcpServers");
 		if (!strings(m.contextFiles)) invalid("run.contextFiles");
 		if (typeof m.continueRun !== "boolean") invalid("run.continueRun");
 		if (!map(m.agents, spec)) invalid("run.agents");

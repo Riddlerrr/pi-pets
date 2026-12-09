@@ -17,6 +17,7 @@ import {
 import { executeAgentContainer } from "./agent-rpc.ts";
 import { withAntigravity } from "./antigravity.ts";
 import { removeOrphanAgent } from "./container.ts";
+import { mcpConnections } from "./mcp.ts";
 import { command, compiled, devMode, isLocked, prompt, read, run, runId, STATE, touch, tryLock } from "./platform.ts";
 import { needsSession, type Phase, pendingEffect, readState, saveState, tryReadState } from "./run-state.ts";
 import { agentInstructions, finalizeSkills, readSkills } from "./skills.ts";
@@ -139,6 +140,7 @@ async function spawnWorker(id: string, fd: number, freshContinue = false) {
 }
 
 export interface LaunchRunOptions extends ModelOverrides {
+	mcpConfig?: string;
 	projectName: string;
 	actionName: string;
 	ref?: string;
@@ -173,7 +175,7 @@ export async function launchRun(opts: LaunchRunOptions): Promise<string> {
 		if (!tryLock(fd)) throw Error("Could not acquire run lock");
 		unpublished = true;
 		touch(join(task.dir, "progress"));
-		const actionDigest = saveActionSnapshot(task.dir, action, project.folder);
+		const actionDigest = saveActionSnapshot(task.dir, action, project.folder, opts.mcpConfig);
 		fs.mkdirSync(join(task.dir, "turns"), { mode: 0o700 });
 		for (const name of ["report.md", "outputs"]) fs.symlinkSync(join("latest", name), join(task.dir, name));
 		const now = new Date().toISOString();
@@ -395,6 +397,9 @@ export async function worker(id: string, freshContinue: boolean): Promise<number
 				id,
 				models: auth.models,
 				credentials: auth.credentials,
+				mcpServers: [action.orchestrator, ...Object.values(action.agents)].some((a) => a?.tools.includes("mcp"))
+					? mcpConnections(action.mcpServers)
+					: undefined,
 				project: project.name,
 				systemPrompt: action.systemPrompt ?? "",
 				projectNotes: action.projectNotes,

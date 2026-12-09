@@ -17,6 +17,7 @@ export const ALL_TOOLS = [
 	"ps",
 	"restart",
 	"delegate",
+	"mcp",
 ] as const;
 
 export type ToolName = (typeof ALL_TOOLS)[number];
@@ -158,7 +159,7 @@ function validateField(value: unknown, field: Field, path: string): void {
 	}
 }
 const DEFAULT_RO_TOOLS: ToolName[] = ["read", "write", "edit", "codemode", "bash", "logs", "ps"];
-const DEFAULT_RW_TOOLS: ToolName[] = [...DEFAULT_RO_TOOLS, "restart"];
+const DEFAULT_RW_TOOLS: ToolName[] = [...DEFAULT_RO_TOOLS, "restart", "mcp"];
 
 export function globalActionsDir() {
 	return join(ROOT, "actions");

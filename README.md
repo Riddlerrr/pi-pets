@@ -210,7 +210,7 @@ Each action directory contains `action.json` (validated against `action.schema.j
 ## Run and manage tasks
 
 ```sh
-pistick run my-app my-action [--ref BRANCH_OR_SHA] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--keep-up] ["Prompt"]
+pistick run my-app my-action [--ref BRANCH_OR_SHA] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--mcp-config FILE] [--keep-up] ["Prompt"]
 pistick projects
 pistick show RUN_ID
 pistick runs [--all]                    # list active (or all) runs
@@ -237,6 +237,26 @@ These flags do not edit the action or settings. Each worker uses its selected mo
 Public commands accepting `RUN_ID` also accept a unique prefix of at least eight lowercase hex digits. Ambiguous prefixes never select a run.
 
 For `run` and `continue`, `-h` and `--help` show usage before the first prompt word and are literal text after it. Use `--` to end option parsing when the prompt itself starts with a flag: `pistick run my-app my-action -- --help`.
+
+### MCP tools in a run
+
+Place an optional `mcp.json` next to the project's `compose.yaml` (not inside `repo/`). For example, to let agents search a docs service on the run's Compose network:
+
+```json
+{
+  "mcpServers": {
+    "docs": { "url": "http://docs:8000/mcp" }
+  }
+}
+```
+
+With a server that exports `search`, an enabled agent can call `mcp__docs__search` directly or via Codemode. Use a Compose service name, not `localhost` (which means the agent container). Only Streamable HTTP tools are supported; no stdio commands, OAuth sign-in, or host Pi config are loaded.
+
+- **One run:** `pistick run my-app my-action --mcp-config ./other-mcp.json "Search the docs"` replaces the project list, rather than merging it. Use `{"mcpServers":{}}` for none. `resume` and `continue` keep the pinned URLs and credential names but reconnect to the servers. If discovery fails, the run fails rather than silently proceeding without those tools.
+- **Access:** Read-write agents get `mcp` in their default tools. Read-only agents and agents with explicit `tools` lists need `"mcp"` in the list. This grants **all tools on the configured servers**, including remote writes; grant only servers and accounts you trust. When no agent has access, no connections are opened.
+- **Bearer authentication:** For an HTTPS endpoint, add `"credential": "docs"` alongside its URL. Keep `mcp-credentials/docs.json` in your pi-stick data home (default `~/pi-stick`, dev `~/pi-stick-dev`), outside Git and build contexts, with mode `0600`. It contains `{"url":"https://docs.example/mcp","token":"<bearer token>"}`; the URL must exactly match. Only the reference is snapshotted. Each agent-container launch reads the current token and receives it over stdin. Inline headers, URL credentials, query strings, and redirects are not accepted.
+
+After upgrading, run `pistick containers build` so the image understands the new host protocol. Existing runs without a pinned MCP configuration remain unchanged.
 
 ### Google Antigravity (Linux x86-64)
 

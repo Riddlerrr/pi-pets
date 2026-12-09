@@ -30,6 +30,7 @@ test("initial revision, probe and action fields are checked without echoing the 
 		[{ ...job, contextFiles: [123] }, "contextFiles"],
 		[{ ...job, skillCatalog: [{ name: "../x" }] }, "skillCatalog"],
 		[{ ...job, services: "runner" }, "services"],
+		[{ ...job, mcpServers: { private: { url: "http://service/", token: "private-fixture" } } }, "mcpServers"],
 		[{ ...job, systemPrompt: null }, "systemPrompt"],
 		[{ ...job, projectNotes: {} }, "projectNotes"],
 		[{ ...job, requestId: undefined }, "requestId"],

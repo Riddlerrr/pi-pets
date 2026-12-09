@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Configure Streamable HTTP MCP tools per project with `mcp.json` or per run with `--mcp-config FILE`. Rebuild the agent image with `pistick containers build` for the updated host protocol.
+
 ## 0.9.0 — 2026-12-09
 
 - `projects/<name>` can now link to a project directory in a separate trusted configuration repository. Use the link name in CLI commands and keep the application clone in the target’s `repo/`. Symlink rules inside action and skill bundles are unchanged.

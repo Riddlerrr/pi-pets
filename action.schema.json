@@ -109,7 +109,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps", "restart", "delegate"]
+            "enum": ["read", "write", "edit", "grep", "find", "codemode", "bash", "logs", "ps", "restart", "delegate", "mcp"]
           }
         },
         "requiredSkills": {

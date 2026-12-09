@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import { join, relative } from "node:path";
 import type { LoadedAction } from "./actions.ts";
+import { loadMcpConfig } from "./mcp.ts";
 import { ASSETS, ROOT, read } from "./platform.ts";
 import { type OperatorSkills, pinOperatorSkills } from "./skills.ts";
 import { digest, treeHash } from "./snapshot-tree.ts";
@@ -12,6 +13,7 @@ type Snapshot = Pick<
 	version: 2;
 	systemPrompt?: string; // Absent in runs created before operator prompts.
 	projectNotes: string | null;
+	mcpServers?: ReturnType<typeof loadMcpConfig>;
 	treeHash: string;
 	skills?: OperatorSkills; // Absent in runs created before skill discovery.
 };
@@ -25,7 +27,12 @@ function operatorPrompt(name: string): string | undefined {
 }
 
 // The launcher publishes the digest in run.json only after every file exists.
-export function saveActionSnapshot(runDir: string, action: LoadedAction, projectDir: string): string {
+export function saveActionSnapshot(
+	runDir: string,
+	action: LoadedAction,
+	projectDir: string,
+	mcpConfig?: string,
+): string {
 	const dir = join(runDir, "action-snapshot");
 	fs.mkdirSync(dir, { mode: 0o700 });
 	const hooks: Snapshot["hooks"] = {};
@@ -55,6 +62,7 @@ export function saveActionSnapshot(runDir: string, action: LoadedAction, project
 		]
 			.filter(Boolean)
 			.join("\n\n"),
+		mcpServers: loadMcpConfig(projectDir, mcpConfig),
 		projectNotes: fs.existsSync(notes) ? fs.readFileSync(notes, "utf8") : null,
 	};
 	const bytes = Buffer.from(JSON.stringify(snapshot));

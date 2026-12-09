@@ -1,0 +1,71 @@
+import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
+import {
+	createMcpToolName,
+	limitMcpContent,
+	McpClient,
+	mcpNamespace,
+	normalizeMcpInputSchema,
+	StreamableHttpTransport,
+	toMcpModelContent,
+} from "@earendil-works/pi-mcp";
+import { type McpConnection, RunFailure } from "./protocol.ts";
+
+export async function connectMcp(servers: Record<string, McpConnection> = {}) {
+	const clients: McpClient[] = [];
+	const extensions: Extension[] = [];
+	const close = () => Promise.allSettled(clients.map((client) => client.close()));
+	for (const [server, { url, token }] of Object.entries(servers)) {
+		const client = new McpClient({
+			name: "pi-stick",
+			version: "1",
+			connectTimeoutMs: 10000,
+			requestTimeoutMs: 60000,
+		});
+		clients.push(client);
+		try {
+			await client.connect(
+				new StreamableHttpTransport({
+					url,
+					headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+					fetch: (input, init) => fetch(input, { ...init, redirect: "error" }),
+					openGetStream: false,
+				}),
+			);
+			const listed = client.serverCapabilities?.tools
+				? await client.listTools({ signal: AbortSignal.timeout(30000) })
+				: [];
+			const tools = listed.map((tool) => {
+				// A sanitized name must never rebind to another remote tool after a restart.
+				const name = createMcpToolName(server, tool.name, () => /[^A-Za-z0-9_]/.test(tool.name));
+				return defineTool({
+					name,
+					description: tool.description ?? `${server}: ${tool.name}`,
+					parameters: normalizeMcpInputSchema(tool.inputSchema),
+					replay: "unsafe",
+					async execute(args, _api, context) {
+						try {
+							const result = await client.callTool(tool.name, args as Record<string, unknown>, {
+								signal: context.abortSignal,
+							});
+							const { content } = await limitMcpContent(await toMcpModelContent(server, result));
+							return { output: content, isError: result.isError };
+						} catch {
+							throw Error(`MCP call to '${name}' failed`);
+						}
+					},
+				});
+			});
+			if (new Set(tools.map((t) => t.name)).size !== tools.length) throw Error("Duplicate MCP tool names");
+			const name = mcpNamespace(server);
+			extensions.push(
+				defineExtension({ name, namespace: { name, description: `Tools from MCP server '${server}'.` }, tools }),
+			);
+		} catch {
+			await close();
+			throw new RunFailure(
+				`Could not initialize tools from MCP server '${server}'; check its endpoint, credential and availability from the agent container`,
+			);
+		}
+	}
+	return { extensions, close };
+}
