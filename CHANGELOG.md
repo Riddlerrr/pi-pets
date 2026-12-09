@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-09
 
 - Configure Streamable HTTP MCP tools per project with `mcp.json` or per run with `--mcp-config FILE`. Rebuild the agent image with `pistick containers build` for the updated host protocol.
 
