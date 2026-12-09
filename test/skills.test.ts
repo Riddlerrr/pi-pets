@@ -9,7 +9,7 @@ import { agentInstructions, finalizeSkills, pinOperatorSkills, readSkills } from
 import { digest, treeHash } from "../src/snapshot-tree.ts";
 
 function fixture(t: TestContext) {
-	const run = fs.mkdtempSync(join(tmpdir(), "pi-stick-skills-"));
+	const run = fs.mkdtempSync(join(tmpdir(), "pi-pets-skills-"));
 	t.after(() => fs.rmSync(run, { recursive: true, force: true }));
 	const snapshot = join(run, "action-snapshot");
 	fs.mkdirSync(snapshot);

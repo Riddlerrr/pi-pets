@@ -70,7 +70,7 @@ import { createRestartTool } from "./tools/restart.ts";
 import type { AgentRpc } from "./tools/rpc.ts";
 import { writeTool } from "./tools/write.ts";
 
-const SESSIONS_DIR = process.env.PI_STICK_SESSIONS_DIR ?? "/sessions";
+const SESSIONS_DIR = process.env.PI_PETS_SESSIONS_DIR ?? "/sessions";
 const protocol = new AbortController();
 const ctx = withAbortSignal(protocol.signal, BACKGROUND_CONTEXT);
 const send = (data: RuntimeMessage) => {
@@ -252,7 +252,7 @@ const workflow = defineDoc<{
 	delegates?: { requestId: string; tasks: TaskId<BatchResult>[] };
 	rootCheck?: { turn: string; baseline: RpcData };
 }>({
-	kind: "pi-stick.workflow",
+	kind: "pi-pets.workflow",
 	version: 2,
 	scope: "session",
 	initial: () => ({ agents: {}, stages: {} }),
@@ -470,7 +470,7 @@ function delegatedAgents(tasks: DelegateTasks): Batch {
 
 type DelegatePhase = { phase: "prepare" } | ({ phase: "run" } & PreparedBatch);
 const delegateBatch = defineTask<DelegateTasks, DelegatePhase, BatchResult>({
-	name: "pi-stick.delegate-batch",
+	name: "pi-pets.delegate-batch",
 	version: 2,
 	initial: () => ({ phase: "prepare" }),
 	phases: {
@@ -522,7 +522,7 @@ const registry = createRegistry();
 const mainExtension = defineExtension({
 	tasks: [delegateBatch],
 	wraps: [wrapTool(readTool, withReadDiagnostics), wrapTool(editTool, withEditHandle)],
-	name: "pi-stick",
+	name: "pi-pets",
 	sections: job.check
 		? []
 		: [

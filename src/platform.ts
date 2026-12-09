@@ -18,18 +18,18 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import pkg from "../package.json" with { type: "json" };
 
-declare const PI_STICK_COMPILED: boolean;
-export const compiled = typeof PI_STICK_COMPILED !== "undefined" && PI_STICK_COMPILED;
+declare const PI_PETS_COMPILED: boolean;
+export const compiled = typeof PI_PETS_COMPILED !== "undefined" && PI_PETS_COMPILED;
 
-export const checkout = typeof PI_STICK_COMPILED === "undefined";
+export const checkout = typeof PI_PETS_COMPILED === "undefined";
 
-const explicitHome = process.env.PI_STICK_HOME;
-if (explicitHome !== undefined && !isAbsolute(explicitHome)) throw Error("PI_STICK_HOME must be an absolute path");
-const explicitDevHome = process.env.PI_STICK_DEV_HOME;
+const explicitHome = process.env.PI_PETS_HOME;
+if (explicitHome !== undefined && !isAbsolute(explicitHome)) throw Error("PI_PETS_HOME must be an absolute path");
+const explicitDevHome = process.env.PI_PETS_DEV_HOME;
 if (explicitDevHome !== undefined && !isAbsolute(explicitDevHome))
-	throw Error("PI_STICK_DEV_HOME must be an absolute path");
+	throw Error("PI_PETS_DEV_HOME must be an absolute path");
 
-const envDev = process.env.PI_STICK_DEV;
+const envDev = process.env.PI_PETS_DEV;
 const argvDev = process.argv[2] === "--dev";
 export const devMode =
 	envDev === "1" || envDev === "true" || argvDev
@@ -42,8 +42,8 @@ const assetsRoot = checkout
 	? resolve(import.meta.dirname, "..")
 	: join(compiled ? dirname(process.execPath) : import.meta.dirname, "share");
 const dataRoot = devMode
-	? (explicitDevHome ?? join(homedir(), "pi-stick-dev"))
-	: (explicitHome ?? join(homedir(), "pi-stick"));
+	? (explicitDevHome ?? join(homedir(), "pi-pets-dev"))
+	: (explicitHome ?? join(homedir(), "pi-pets"));
 
 export function canonicalPath(input: string): string {
 	const path = resolve(input);
@@ -54,7 +54,7 @@ export function canonicalPath(input: string): string {
 export const ASSETS = canonicalPath(assetsRoot);
 export const ROOT = canonicalPath(dataRoot);
 export const managed =
-	compiled && !devMode && realpathSync(process.execPath) === join(ROOT, "releases", pkg.version, "pistick");
+	compiled && !devMode && realpathSync(process.execPath) === join(ROOT, "releases", pkg.version, "pipets");
 // Persist/display stable paths, but always read runtime inputs from the executing release.
 export const publicAssets = managed ? join(ROOT, "current/share") : ASSETS;
 export const STATE = join(ROOT, "state");
@@ -131,7 +131,7 @@ export function tryLock(fd: number, shared = false) {
 	});
 	if (r.error) throw r.error;
 	if (r.status === 75) return false;
-	if (r.status !== 0) throw Error("Could not lock pi-stick state");
+	if (r.status !== 0) throw Error("Could not lock pi-pets state");
 	return true;
 }
 

@@ -8,8 +8,8 @@ import { RunFailure } from "../runtime/protocol.ts";
 import { acpChannelDir, isolatedRun } from "./container.ts";
 import { ASSETS, closed, devMode, ROOT, run } from "./platform.ts";
 
-const image = `pi-stick-acp:${devMode ? "dev" : "current"}`;
-const profile = `pi-stick-${devMode && ROOT === join(homedir(), "pi-stick-dev") ? "dev" : createHash("sha256").update(ROOT).digest("hex").slice(0, 16)}-acp-google`;
+const image = `pi-pets-acp:${devMode ? "dev" : "current"}`;
+const profile = `pi-pets-${devMode && ROOT === join(homedir(), "pi-pets-dev") ? "dev" : createHash("sha256").update(ROOT).digest("hex").slice(0, 16)}-acp-google`;
 const mount = `type=volume,src=${profile},dst=/acp-profile`;
 
 export function checkAntigravityProfile() {
@@ -28,7 +28,7 @@ export function checkAntigravityProfile() {
 			{ stdio: "ignore", timeout: 30000 },
 		);
 	} catch {
-		throw Error("Antigravity profile not ready. Run pistick auth login antigravity-acp.");
+		throw Error("Antigravity profile not ready. Run pipets auth login antigravity-acp.");
 	}
 }
 
@@ -48,7 +48,7 @@ export function loginAntigravity() {
 		"docker",
 		"build",
 		"--build-arg",
-		`PISTICK_UID=${process.getuid?.()}`,
+		`PIPETS_UID=${process.getuid?.()}`,
 		"-t",
 		image,
 		join(ASSETS, "antigravity"),
@@ -75,9 +75,9 @@ export async function withAntigravity<T>(runId: string, ids: string[], execute: 
 	const args = [
 		...acpArgs().slice(1),
 		"--name",
-		`pi-stick-acp-${runId}`,
+		`pi-pets-acp-${runId}`,
 		"--label",
-		`pi-stick.run=${runId}`,
+		`pi-pets.run=${runId}`,
 		"--tmpfs",
 		`/acp-profile/antigravity-acp/conversations:uid=${process.getuid?.()},mode=0700`,
 		"--mount",
@@ -95,7 +95,7 @@ export async function withAntigravity<T>(runId: string, ids: string[], execute: 
 	try {
 		const ready = await lines[Symbol.asyncIterator]().next();
 		if (ready.value !== "ready")
-			throw new RunFailure("Cannot start Antigravity. Run pistick auth login antigravity-acp and check Docker.");
+			throw new RunFailure("Cannot start Antigravity. Run pipets auth login antigravity-acp and check Docker.");
 		return await execute(channel);
 	} finally {
 		lines.close();

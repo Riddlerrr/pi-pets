@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline: use an already-built local Node image (pi-stick:dev by default).
+# Offline: use an already-built local Node image (pi-pets:dev by default).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
@@ -15,14 +15,14 @@ set -euo pipefail
 [[ $1 == run ]]
 shift
 args=()
-while [[ $1 != pi-stick-acp:dev ]]; do
+while [[ $1 != pi-pets-acp:dev ]]; do
   case $1 in
     --mount) shift 2 ;;
     --network) args+=(--network none); shift 2 ;;
     *) args+=("$1"); shift ;;
   esac
 done
-exec "$REAL_DOCKER" run "${args[@]}" "${PI_STICK_IMAGE:-pi-stick:dev}" node -e '
+exec "$REAL_DOCKER" run "${args[@]}" "${PI_PETS_IMAGE:-pi-pets:dev}" node -e '
   const assert = require("node:assert/strict");
   const { writeFileSync } = require("node:fs");
   const { spawnSync } = require("node:child_process");
@@ -39,4 +39,4 @@ exec "$REAL_DOCKER" run "${args[@]}" "${PI_STICK_IMAGE:-pi-stick:dev}" node -e '
 '
 SH
 chmod 0700 "$tmp/docker"
-PATH="$tmp:$PATH" PI_STICK_DEV_HOME="$tmp/dev" script -qec './pistick-dev auth login antigravity-acp' /dev/null </dev/null
+PATH="$tmp:$PATH" PI_PETS_DEV_HOME="$tmp/dev" script -qec './pipets-dev auth login antigravity-acp' /dev/null </dev/null

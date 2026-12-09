@@ -168,7 +168,7 @@ export async function executeAgentContainer(
 	if (failure !== undefined) throw new RunFailure(failure);
 	if (!receivedMessage)
 		throw new RunFailure(
-			"Agent exited before responding. Check Docker; for an incompatible image run pistick containers build.",
+			"Agent exited before responding. Check Docker; for an incompatible image run pipets containers build.",
 		);
 	if (!report?.trim()) throw new RunFailure("Agent container failed to return a report");
 	if (child.exitCode !== 0) throw new RunFailure("Agent container failed after returning its report");

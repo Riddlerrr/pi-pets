@@ -41,7 +41,7 @@ test("initial revision, probe and action fields are checked without echoing the 
 			() => readJob(JSON.stringify(bad)),
 			(e: Error) =>
 				e.message.includes(field) &&
-				e.message.includes("pistick containers build") &&
+				e.message.includes("pipets containers build") &&
 				!e.message.includes("private-fixture"),
 		);
 	}

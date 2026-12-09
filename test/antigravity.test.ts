@@ -7,7 +7,7 @@ import { antigravityProvider } from "../runtime/antigravity.ts";
 import { ephemeralArgs, resolveModels } from "../src/system.ts";
 
 test("Antigravity uses the run socket, not Pi credential export; built-ins still export", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "pistick-acp-auth-"));
+	const dir = mkdtempSync(join(tmpdir(), "pipets-acp-auth-"));
 	const { PATH, HOME } = process.env;
 	try {
 		process.env.HOME = dir;

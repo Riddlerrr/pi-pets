@@ -157,7 +157,7 @@ try {
 } catch (e) {
 	console.error(
 		e.message === "login"
-			? "Run pistick auth login antigravity-acp first."
+			? "Run pipets auth login antigravity-acp first."
 			: `Antigravity setup failed: ${failure(e.message)}`,
 	);
 	process.exitCode = 1;

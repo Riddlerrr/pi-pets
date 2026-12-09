@@ -8,7 +8,7 @@ import { AgentExecutionEnv } from "../runtime/tools/agent-execution-env.ts";
 import { editTool, withEditHandle } from "../runtime/tools/edit.ts";
 
 test("edit applies the conversation's path policy before opening the file", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-stick-edit-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-pets-edit-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const file = join(dir, "note");
 	const tool = withEditHandle(editTool);

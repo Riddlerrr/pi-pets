@@ -105,7 +105,7 @@ export type RuntimeMessage =
 	  ));
 
 function invalid(field: string): never {
-	throw Error(`Invalid agent protocol: ${field}; rebuild with pistick containers build`);
+	throw Error(`Invalid agent protocol: ${field}; rebuild with pipets containers build`);
 }
 function record(v: unknown): v is Record<string, unknown> {
 	return v !== null && typeof v === "object" && !Array.isArray(v);

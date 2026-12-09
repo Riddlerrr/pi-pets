@@ -7,13 +7,13 @@ docker compose version
 root=$(pwd)
 tmp=$(mktemp -d)
 tag=$(node -p 'crypto.randomUUID()')
-export PI_STICK_IMAGE="pi-stick-recovery:$tag" PI_STICK_DEV_HOME="$tmp/dev"
-runner="pi-stick-recovery-runner:$tag"
+export PI_PETS_IMAGE="pi-pets-recovery:$tag" PI_PETS_DEV_HOME="$tmp/dev"
+runner="pi-pets-recovery-runner:$tag"
 export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH"
-unset PI_STICK_HOME
+unset PI_PETS_HOME
 mkdir -p "$HOME/.pi/agent" "$tmp/bin" "$tmp/repo"
-cli="$root/pistick-dev"
+cli="$root/pipets-dev"
 run= key= pid=
 cleanup() {
   local rc=$?
@@ -22,15 +22,15 @@ cleanup() {
   if [[ -n ${standin:-} ]]; then docker rm -f "$standin" >/dev/null 2>&1; fi
   if [[ -n $pid ]]; then kill "$pid" 2>/dev/null; fi
   if [[ -z $run ]]; then
-    for d in "$PI_STICK_DEV_HOME"/state/runs/*; do [[ -d $d ]] && run=$d; done
+    for d in "$PI_PETS_DEV_HOME"/state/runs/*; do [[ -d $d ]] && run=$d; done
   fi
   if [[ -n $run ]]; then
-    local id=${run##*/}; key="pi-stick-demo-${id:0:12}"
+    local id=${run##*/}; key="pi-pets-demo-${id:0:12}"
     if ((rc)); then tail -n 100 "$run/worker.log" "$run/progress" "$run/scratch/requests" >&2; fi
-    for c in $(docker ps -q --filter "network=${key}_default" --filter "ancestor=$PI_STICK_IMAGE"); do docker rm -f "$c" >/dev/null; done
+    for c in $(docker ps -q --filter "network=${key}_default" --filter "ancestor=$PI_PETS_IMAGE"); do docker rm -f "$c" >/dev/null; done
     if [[ -f $run/compose.yaml ]]; then docker compose -p "$key" -f "$run/compose.yaml" down --volumes; fi
   fi
-  docker image rm "$runner" "$PI_STICK_IMAGE" >/dev/null 2>&1
+  docker image rm "$runner" "$PI_PETS_IMAGE" >/dev/null 2>&1
   rm -rf -- "$tmp"
   exit "$rc"
 }
@@ -58,9 +58,9 @@ printf 'pinned' > "$tmp/repo/.pi/skills/recover/reference/check.txt"
 git -C "$tmp/repo" add model.mjs .pi/skills
 git -C "$tmp/repo" -c user.name=Fixture -c user.email=fixture@localhost commit -qm fixture
 "$cli" create project demo --repo "$tmp/repo"
-project="$PI_STICK_DEV_HOME/projects/demo"
+project="$PI_PETS_DEV_HOME/projects/demo"
 # Exercise run, resume and follow-up with no setup hook installed in the runner.
-printf 'FROM %s\n' "$PI_STICK_IMAGE" > "$project/Dockerfile"
+printf 'FROM %s\n' "$PI_PETS_IMAGE" > "$project/Dockerfile"
 cat > "$project/compose.yaml" <<YAML
 services:
   runner:
@@ -78,8 +78,8 @@ services:
 volumes:
   source:
 YAML
-mkdir -p "$PI_STICK_DEV_HOME/actions/recover"
-cat > "$PI_STICK_DEV_HOME/actions/recover/action.json" <<'JSON'
+mkdir -p "$PI_PETS_DEV_HOME/actions/recover"
+cat > "$PI_PETS_DEV_HOME/actions/recover/action.json" <<'JSON'
 {"model":"groq/recovery-test","orchestrator":{"tools":[]},"agents":{"worker":{"mode":"read-write","tools":[],"requiredSkills":["recover"]}},"stages":[{"name":"first","parallel":["worker"],"prompt":"stage-A"},{"name":"second","parallel":["worker"],"prompt":"stage-B"}]}
 JSON
 
@@ -88,14 +88,14 @@ interrupt() {
   timeout 180 "$cli" "$@" > "$tmp/cli.log" 2>&1 & pid=$!
   local deadline=$((SECONDS+150))
   until [[ -n $run && -f $run/scratch/requests ]] && grep -qxF "$step" "$run/scratch/requests"; do
-    for d in "$PI_STICK_DEV_HOME"/state/runs/*; do [[ -d $d ]] && run=$d; done
+    for d in "$PI_PETS_DEV_HOME"/state/runs/*; do [[ -d $d ]] && run=$d; done
     if ! kill -0 "$pid" 2>/dev/null || ((SECONDS >= deadline)); then echo "Did not reach $step" >&2; return 1; fi
     sleep 0.1
   done
-  id=${run##*/}; key="pi-stick-demo-${id:0:12}"
+  id=${run##*/}; key="pi-pets-demo-${id:0:12}"
   local agent worker
-  agent=$(docker ps --filter "label=pi-stick.run=$id" --format '{{.Names}}')
-  [[ $agent == "pi-stick-agent-$id" ]]
+  agent=$(docker ps --filter "label=pi-pets.run=$id" --format '{{.Names}}')
+  [[ $agent == "pi-pets-agent-$id" ]]
   if [[ $step == B ]]; then
     docker exec "$agent" node --input-type=module -e '
       import assert from "node:assert/strict"; import fs from "node:fs";
@@ -112,7 +112,7 @@ interrupt() {
     [[ $worker =~ ^[0-9]+$ && /proc/$worker/fd/3 -ef $run/lock ]]
     kill -KILL "$worker"
     deadline=$((SECONDS+15))
-    while [[ -n $(docker ps -aq --filter "label=pi-stick.run=$id") ]]; do
+    while [[ -n $(docker ps -aq --filter "label=pi-pets.run=$id") ]]; do
       ((SECONDS < deadline)) || { echo "Agent survived worker death" >&2; return 1; }
       sleep 0.1
     done
@@ -135,12 +135,12 @@ timeout 90 "$cli" resume "$id"
 assert_stopped
 interrupt follow-up continue "$id" follow-up
 # SIGKILL bypassed the worker's Compose teardown. Neither stop nor resume may delete a foreign container.
-name="pi-stick-agent-$id"
-standin=$(docker create --name "$name" "$PI_STICK_IMAGE" sleep infinity)
+name="pi-pets-agent-$id"
+standin=$(docker create --name "$name" "$PI_PETS_IMAGE" sleep infinity)
 if "$cli" containers stop "$id" || "$cli" resume "$id"; then exit 1; fi
 docker rm "$standin" >/dev/null
 # If EOF did not suffice, both paths must reap only this run's leftover agent.
-leftover() { docker run -d --name "$name" --label "pi-stick.run=$id" "$PI_STICK_IMAGE" sleep infinity; }
+leftover() { docker run -d --name "$name" --label "pi-pets.run=$id" "$PI_PETS_IMAGE" sleep infinity; }
 standin=$(leftover)
 mv "$project" "$project.moved"
 "$cli" containers stop "$id"

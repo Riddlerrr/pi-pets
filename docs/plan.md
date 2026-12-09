@@ -1,12 +1,12 @@
-# pi-stick High-Level Plan
+# pi-pets High-Level Plan
 
 ## 1. Vision
 
-`pi-stick` is a Linux CLI base platform for running independent, isolated AI tasks against local projects with their full Docker development environment up and running.
+`pi-pets` is a Linux CLI base platform for running independent, isolated AI tasks against local projects with their full Docker development environment up and running.
 
 - **Full local fidelity**: Every task runs against a real, running instance of the project's Docker Compose stack so agents can verify anything a developer can verify locally (tests, linters, builds, databases, APIs, browsers, logs).
 - **Containerized isolation**: Both the project and the agent runtime execute in Docker containers. No Docker socket is ever exposed inside any container.
-- **Zero built-in actions by default**: `pi-stick` ships no opinionated workflows (such as PR review). Instead, it provides the primitives for users to author their own actions—from single-agent scripts to multi-agent configurations with parallel workers coordinated by an orchestration agent.
+- **Zero built-in actions by default**: `pi-pets` ships no opinionated workflows (such as PR review). Instead, it provides the primitives for users to author their own actions—from single-agent scripts to multi-agent configurations with parallel workers coordinated by an orchestration agent.
 - **Lean host CLI**: The host CLI continues to run directly on Node 24.12+ with **Node built-ins only** (no npm runtime dependencies) and compiles to a standalone Linux binary with Bun.
 
 ---
@@ -15,7 +15,7 @@
 
 ```mermaid
 flowchart LR
-    Host["Host CLI (pistick)\n- Task & lock manager\n- Git checkout & patch export\n- Trusted hooks (prepare / after)\n- Pi auth token broker\n- Multiplexed JSONL RPC broker"]
+    Host["Host CLI (pipets)\n- Task & lock manager\n- Git checkout & patch export\n- Trusted hooks (prepare / after)\n- Pi auth token broker\n- Multiplexed JSONL RPC broker"]
 
     subgraph TaskEnv["Per-Task Isolated Environment"]
         Agent["Ephemeral Agent Container\n(docker run --rm, read-only rootfs,\ncap_drop: ALL, no Docker socket)\n- Pi Durable SDK + Codemode\n- Orchestrator + Subagents\n- Native file tools (/workspace/repo, /scratch)\n- Direct access to project network"]
@@ -45,7 +45,7 @@ flowchart LR
 - Retain and generalize reusable foundations: project scaffolding (`create project`), Docker Compose recipe validation, Pi Durable SQLite session persistence, detached background worker + plain-text `follow`, `cleanup`, `doctor`, `containers build`, `containers status`, and Linux binary / npm / installer packaging.
 
 ### 3.2 Container Topology & Security Model
-- **Ephemeral agent container per task**: Rather than one long-lived `pi-stick` container, each task invocation starts an ephemeral container (`docker run --rm`) from the `pi-stick` image with `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges:true`, memory/PID limits, and host UID alignment.
+- **Ephemeral agent container per task**: Rather than one long-lived `pi-pets` container, each task invocation starts an ephemeral container (`docker run --rm`) from the `pi-pets` image with `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges:true`, memory/PID limits, and host UID alignment.
 - **Scoped mounts**: Each agent container mounts *only* its own task directories:
   - `/workspace/repo` — the task's isolated repository checkout, at the same path in `runner`
   - `/scratch` — per-agent writable scratch directories (shared with `runner`)
@@ -55,27 +55,27 @@ flowchart LR
 - **Host-brokered container control**: Docker control stays strictly on the host. Agent requests to execute commands in `runner` (or other allowed Compose services), inspect service status/logs, or restart services travel over multiplexed JSONL RPC to the host broker.
 
 ### 3.3 Task Workspace, Concurrency & Lifecycle
-- **Isolated workspace & stack per task**: Each task creates an isolated copy/worktree of the project repository and starts its own Compose project (`pi-stick-<project>-<run-id>`), leaving the user's development workspace (`projects/<name>/repo`) untouched.
+- **Isolated workspace & stack per task**: Each task creates an isolated copy/worktree of the project repository and starts its own Compose project (`pi-pets-<project>-<run-id>`), leaving the user's development workspace (`projects/<name>/repo`) untouched.
 - **Concurrent tasks**: Multiple independent tasks can run simultaneously (across the same or different projects). Locking moves from a global lock file to per-run lock files, with `containers build` and `cleanup` checking active locks safely.
-- **Mutable workspace with clean export**: Tasks may modify files inside their own `/workspace/repo`. On completion, `pi-stick` captures `git diff` / `changes.patch` alongside the run report and artifacts.
+- **Mutable workspace with clean export**: Tasks may modify files inside their own `/workspace/repo`. On completion, `pi-pets` captures `git diff` / `changes.patch` alongside the run report and artifacts.
 - **Container lifecycle (`stop` by default)**:
-  - When a run finishes, `pi-stick` runs `docker compose stop` on the task's project stack to release CPU/RAM while preserving workspace files, Docker volumes (dependencies, DB state), reports, patches, and durable SQLite sessions until `pistick cleanup`.
+  - When a run finishes, `pi-pets` runs `docker compose stop` on the task's project stack to release CPU/RAM while preserving workspace files, Docker volumes (dependencies, DB state), reports, patches, and durable SQLite sessions until `pipets cleanup`.
   - Passing `--keep-up` leaves the task stack running for immediate manual inspection.
 - **Autonomous execution + `continue`**:
-  - Runs execute in a detached background worker with plain-text progress logs (`pistick follow <run-id>`, `pistick resume <run-id>` after interruption).
-  - `pistick continue <run-id> "<prompt>"` starts the stopped project stack (`compose start`), launches a new ephemeral agent container against the existing durable SQLite session and workspace, runs the follow-up turn, and stops the stack again.
+  - Runs execute in a detached background worker with plain-text progress logs (`pipets follow <run-id>`, `pipets resume <run-id>` after interruption).
+  - `pipets continue <run-id> "<prompt>"` starts the stopped project stack (`compose start`), launches a new ephemeral agent container against the existing durable SQLite session and workspace, runs the follow-up turn, and stops the stack again.
 
 ### 3.4 Actions System
 - **Two-tier trusted discovery**:
   1. Project-specific actions: `projects/<project>/actions/<action>/` (highest priority; can override global actions)
-  2. Global actions: `$PI_STICK_HOME/actions/<action>/`
+  2. Global actions: `$PI_PETS_HOME/actions/<action>/`
   - Action definitions and hooks inside an untrusted `repo/` are **never** loaded or executed automatically.
   - Project notes from `projects/<project>/AGENTS.md` are automatically made available as project context.
 - **Declarative format + optional hooks**:
   - Each action is a folder containing `action.json` (validated against a shipped JSON Schema, keeping host CLI zero-dependency), Markdown instruction/rule files (e.g., `orchestrator.md`, `agents/*.md`), and optional host hook scripts (`prepare`, `after`).
-  - `pistick create action <name> [--project <project>]` scaffolds a starter action folder.
+  - `pipets create action <name> [--project <project>]` scaffolds a starter action folder.
 - **Host hooks (`prepare` / `after`)**:
-  - `prepare` runs on the host (where user tools like `gh`, SSH, or issue-tracker CLIs live) before starting the project stack and agent. It can adjust the task checkout (e.g., fetch a PR or branch) and write read-only context files into `$PI_STICK_CONTEXT` (mounted at `/context` in the agent container).
+  - `prepare` runs on the host (where user tools like `gh`, SSH, or issue-tracker CLIs live) before starting the project stack and agent. It can adjust the task checkout (e.g., fetch a PR or branch) and write read-only context files into `$PI_PETS_CONTEXT` (mounted at `/context` in the agent container).
   - `after` runs on the host after task completion with access to the run's report, patch, and metadata for user-defined post-processing.
 
 ### 3.5 Multi-Agent Orchestration & Permissions
@@ -99,7 +99,7 @@ flowchart LR
 
 ### 3.7 Models & Authentication
 - Multi-provider support via the host's local Pi installation (`~/.pi/agent/models-store.json` and `pi auth`).
-- Each agent role in `action.json` may specify `provider/model`; omitted values fall back to the action default or global default in `$PI_STICK_HOME/settings.json`.
+- Each agent role in `action.json` may specify `provider/model`; omitted values fall back to the action default or global default in `$PI_PETS_HOME/settings.json`.
 - Before launching a task container, the host resolves all models referenced by the action, requests fresh credentials via `pi auth`, and delivers them strictly over stdin (never in env vars, argv, files, or logs).
 
 ---
@@ -108,28 +108,28 @@ flowchart LR
 
 ```sh
 # Workspace & action scaffolding
-pistick create project NAME [--repo URL]
-pistick create action NAME [--project PROJECT]
-pistick actions [--project PROJECT]
+pipets create project NAME [--repo URL]
+pipets create action NAME [--project PROJECT]
+pipets actions [--project PROJECT]
 
 # Running & managing tasks
-pistick run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--mcp-config FILE] [--keep-up] [PROMPT]
-pistick projects
-pistick show RUN_ID
-pistick runs [--all]
-pistick follow RUN_ID
-pistick kill RUN_ID
-pistick resume RUN_ID [--retry-hook]
-pistick continue RUN_ID PROMPT [--keep-up]
-pistick containers stop RUN_ID
-pistick diff RUN_ID
+pipets run PROJECT ACTION [--ref REF] [--input KEY=VALUE]... [--model PROVIDER/MODEL] [--agent-model NAME=PROVIDER/MODEL]... [--mcp-config FILE] [--keep-up] [PROMPT]
+pipets projects
+pipets show RUN_ID
+pipets runs [--all]
+pipets follow RUN_ID
+pipets kill RUN_ID
+pipets resume RUN_ID [--retry-hook]
+pipets continue RUN_ID PROMPT [--keep-up]
+pipets containers stop RUN_ID
+pipets diff RUN_ID
 
 # Maintenance
-pistick cleanup [--dry-run] [--days DAYS]
-pistick doctor
-pistick containers build
-pistick containers status
-pistick version
+pipets cleanup [--dry-run] [--days DAYS]
+pipets doctor
+pipets containers build
+pipets containers status
+pipets version
 ```
 
 ---
@@ -141,7 +141,7 @@ pistick version
 1. Remove hardcoded PR-review commands/files (`pull`, `review`, `review-method.md`, `snapshots.ts` GitHub coupling, `test-file` assumption).
 2. Implement per-task isolated checkout/worktree creation and per-run locking (`state/runs/<id>/lock`), enabling concurrent tasks.
 3. Update task Compose generation to bind-mount the task's `/workspace` and `/scratch` into the project stack while preserving base recipe safety validation (no host ports, no `privileged`, no external volumes/host mounts).
-4. Replace the persistent `pi-stick` Compose service with an ephemeral `docker run --rm` agent container attached to the task's Docker network and scoped mounts, stopping the project stack on completion (`--keep-up` override).
+4. Replace the persistent `pi-pets` Compose service with an ephemeral `docker run --rm` agent container attached to the task's Docker network and scoped mounts, stopping the project stack on completion (`--keep-up` override).
 5. Implement multiplexed JSONL RPC between host and agent container for `exec`, `logs`, `ps`, and `restart`.
 6. Replace the single hardcoded model with dynamic multi-provider model resolution and credential passing via local `pi auth`.
 7. Update `doctor`, `cleanup`, `containers build`, and `containers status` for the new ephemeral container architecture.
@@ -149,7 +149,7 @@ pistick version
 ### Phase 2: Actions System, Hooks & Task Lifecycle CLI
 *Goal: Enable users to create and run single-agent custom actions end-to-end.*
 1. Define the `action.json` manifest specification and JSON Schema (inputs, defaults, hooks, agent definitions, permissions).
-2. Implement two-tier action discovery (`projects/<project>/actions/` overriding `$PI_STICK_HOME/actions/`), `pistick actions`, and `pistick create action`.
+2. Implement two-tier action discovery (`projects/<project>/actions/` overriding `$PI_PETS_HOME/actions/`), `pipets actions`, and `pipets create action`.
 3. Implement trusted host hooks (`prepare` with `/context:ro` output and `after` post-processing).
 4. Build the generic container entrypoint (`runtime/main.ts`) with native file tools (`read`, `write`, `edit`, `grep`, `find`), Codemode, and host-brokered tools.
 5. Implement `run`, `runs`, `follow`, `kill`, `resume`, `continue`, `containers stop`, and `diff`, plus automatic `changes.patch` and `report.md` artifact generation.

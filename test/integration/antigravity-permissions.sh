@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 tmp=$(mktemp -d)
-image="pi-stick-antigravity-test:${tmp##*/}"
+image="pi-pets-antigravity-test:${tmp##*/}"
 trap 'docker image rm "$image" >/dev/null 2>&1 || :; rm -rf "$tmp"' EXIT
 
 cp -R antigravity/. "$tmp/"

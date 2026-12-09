@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The package and repository are now `pi-pets`; the CLI is `pipets`. This is a fresh installation, not an update to pi-stick. Existing installations and runs stay under the old CLI.
+- The new default homes are `~/pi-pets` and `~/pi-pets-dev`. Use `PI_PETS_*` for configuration and hooks. Docker resources and the shipped host skill use the new name.
+
+The entries below describe historical pi-stick releases.
+
 ## 0.10.0 — 2026-12-09
 
 - Configure Streamable HTTP MCP tools per project with `mcp.json` or per run with `--mcp-config FILE`. Rebuild the agent image with `pistick containers build` for the updated host protocol.

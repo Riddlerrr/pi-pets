@@ -50,7 +50,7 @@ export function projectsDir() {
 	const dir = canonicalPath(path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
 	if (reservedProjectPath(dir))
 		throw Error(
-			"Choose a dedicated projects directory outside pi-stick release assets, state, actions, skills, prompts, runtime, template and Git metadata",
+			"Choose a dedicated projects directory outside pi-pets release assets, state, actions, skills, prompts, runtime, template and Git metadata",
 		);
 	return dir;
 }
@@ -91,7 +91,7 @@ export function getProject(name: string): ProjectInfo {
 	if (!folder) {
 		if (fs.lstatSync(join(dir, name), { throwIfNoEntry: false })?.isSymbolicLink())
 			throw Error(`Invalid project link ${join(dir, name)}: expected a directory outside reserved paths`);
-		throw Error(`Unknown project ${name}; use pistick create project ${name}`);
+		throw Error(`Unknown project ${name}; use pipets create project ${name}`);
 	}
 	if (!fs.lstatSync(join(folder, "compose.yaml"), { throwIfNoEntry: false })?.isFile())
 		throw Error(`Project ${name} is missing compose.yaml`);

@@ -48,7 +48,7 @@ const usage = {
 const help =
 	"Isolated Docker project workspaces and extensible multi-agent tasks\n\nUsage:\n" +
 	Object.values(usage)
-		.map((s) => `  pistick [--dev] ${s}`)
+		.map((s) => `  pipets [--dev] ${s}`)
 		.join("\n");
 
 type Command =
@@ -227,7 +227,7 @@ function parse(cmd: string, args: string[]): Command {
 			if (!args.length) return { cmd };
 			break;
 	}
-	throw Error(Object.hasOwn(usage, cmd) ? `Usage: pistick ${usage[cmd as keyof typeof usage]}` : help);
+	throw Error(Object.hasOwn(usage, cmd) ? `Usage: pipets ${usage[cmd as keyof typeof usage]}` : help);
 }
 
 export async function main(rawArgs: string[]) {
@@ -251,7 +251,7 @@ export async function main(rawArgs: string[]) {
 	}
 	const action = parse(cmd, args);
 	if (action.cmd === "help") {
-		console.log(`Usage: pistick ${usage[action.topic]}`);
+		console.log(`Usage: pipets ${usage[action.topic]}`);
 		return 0;
 	}
 	if (action.cmd === "update") {
@@ -269,7 +269,7 @@ export async function main(rawArgs: string[]) {
 			return 0;
 		case "create-project":
 			console.log("Created:", await createProject(action.name, action.repo));
-			console.error("Project creation skill:", join(publicAssets, "skills/pi-stick/project-create/SKILL.md"));
+			console.error("Project creation skill:", join(publicAssets, "skills/pi-pets/project-create/SKILL.md"));
 			return 0;
 		case "create-action": {
 			const project = action.project ? getProject(action.project) : undefined;
@@ -280,7 +280,7 @@ export async function main(rawArgs: string[]) {
 			const project = action.project ? getProject(action.project) : undefined;
 			const items = listActions(project);
 			if (!items.length) {
-				console.log("No actions configured. Create one with: pistick create action NAME");
+				console.log("No actions configured. Create one with: pipets create action NAME");
 				return 0;
 			}
 			for (const item of items) {

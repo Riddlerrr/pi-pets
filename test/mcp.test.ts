@@ -6,7 +6,7 @@ import test from "node:test";
 import { loadMcpConfig, mcpConnections } from "../src/mcp.ts";
 
 test("MCP defaults come only from the trusted project file and cannot contain commands or secrets", (t) => {
-	const project = fs.mkdtempSync(join(tmpdir(), "pi-stick-mcp-"));
+	const project = fs.mkdtempSync(join(tmpdir(), "pi-pets-mcp-"));
 	t.after(() => fs.rmSync(project, { recursive: true, force: true }));
 	const path = join(project, "mcp.json");
 	const repo = join(project, "repo");

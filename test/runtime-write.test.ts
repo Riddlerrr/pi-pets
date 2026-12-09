@@ -9,7 +9,7 @@ import { editTool, withEditHandle } from "../runtime/tools/edit.ts";
 import { writeTool as write } from "../runtime/tools/write.ts";
 
 test("write creates parents and shares edit's queue, including when creating the file", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-stick-write-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-pets-write-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const resolve = (path: string) => join(dir, path);
 	const edit = withEditHandle(editTool);

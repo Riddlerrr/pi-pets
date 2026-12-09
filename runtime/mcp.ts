@@ -16,7 +16,7 @@ export async function connectMcp(servers: Record<string, McpConnection> = {}) {
 	const close = () => Promise.allSettled(clients.map((client) => client.close()));
 	for (const [server, { url, token }] of Object.entries(servers)) {
 		const client = new McpClient({
-			name: "pi-stick",
+			name: "pi-pets",
 			version: "1",
 			connectTimeoutMs: 10000,
 			requestTimeoutMs: 60000,

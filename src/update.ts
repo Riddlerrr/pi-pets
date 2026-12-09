@@ -18,7 +18,7 @@ export async function withReleaseLock<T>(shared: boolean, fn: () => T | Promise<
 	try {
 		if (!tryLock(fd, shared)) throw Error("Release installation is busy; retry after the update or task launch.");
 		if (!fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink() || fs.readlinkSync(current) !== installed)
-			throw Error("This is not the current managed release. Run pistick through the installed launcher.");
+			throw Error("This is not the current managed release. Run pipets through the installed launcher.");
 		return await fn();
 	} finally {
 		fs.closeSync(fd);
@@ -36,7 +36,7 @@ function reconcileImage(binary: string) {
 			run([binary, "containers", "build"]);
 		} catch {
 			console.warn(
-				"Warning: CLI is current but the agent image could not be rebuilt. Retry: pistick containers build",
+				"Warning: CLI is current but the agent image could not be rebuilt. Retry: pipets containers build",
 			);
 		}
 	}
@@ -45,7 +45,7 @@ function reconcileImage(binary: string) {
 export async function update() {
 	await withReleaseLock(false, () => {
 		if (activeRunIds().length) throw Error("Wait for active task runs to finish before updating.");
-		const repo = "Riddlerrr/pi-stick";
+		const repo = "Riddlerrr/pi-pets";
 		const metadata = JSON.parse(
 			output([...curl, "--max-time", "60", `https://api.github.com/repos/${repo}/releases/latest`]),
 		);
@@ -58,16 +58,16 @@ export async function update() {
 			!stable.test(tag.slice(1)) ||
 			!stable.test(pkg.version)
 		)
-			throw Error("Expected a stable pi-stick release tagged vMAJOR.MINOR.PATCH");
+			throw Error("Expected a stable pi-pets release tagged vMAJOR.MINOR.PATCH");
 		const version = tag.slice(1);
 		const before = pkg.version.split(".").map(BigInt);
 		const after = version.split(".").map(BigInt);
 		const changed = before.findIndex((part, i) => part !== after[i]);
-		const binary = join(current, "pistick");
+		const binary = join(current, "pipets");
 		if (changed === -1 || before[changed] > after[changed]) {
-			console.log(`pi-stick ${pkg.version}: no newer stable release.`);
+			console.log(`pi-pets ${pkg.version}: no newer stable release.`);
 		} else {
-			const name = `pi-stick-linux-${process.arch}.tar.gz`;
+			const name = `pi-pets-linux-${process.arch}.tar.gz`;
 			const digest = metadata.assets?.find((asset: { name: string }) => asset.name === name)?.digest;
 			if (typeof digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(digest))
 				throw Error(`Missing SHA-256 digest for ${name}`);
@@ -84,10 +84,10 @@ export async function update() {
 				]);
 				if (command(["sha256sum", name], { cwd: stage }).toString().split(" ")[0] !== digest.slice(7))
 					throw Error("Release digest mismatch");
-				run(["tar", "-xzf", archive, "-C", stage, "--no-same-owner", "pi-stick/pistick", "pi-stick/share"]);
-				const release = join(stage, "pi-stick");
+				run(["tar", "-xzf", archive, "-C", stage, "--no-same-owner", "pi-pets/pipets", "pi-pets/share"]);
+				const release = join(stage, "pi-pets");
 				if (
-					output([join(release, "pistick"), "version"]) !== version ||
+					output([join(release, "pipets"), "version"]) !== version ||
 					JSON.parse(fs.readFileSync(join(release, "share/package.json"), "utf8")).version !== version
 				)
 					throw Error("Downloaded CLI or assets do not match the release tag");
@@ -104,7 +104,7 @@ export async function update() {
 			} finally {
 				fs.rmSync(stage, { recursive: true, force: true });
 			}
-			console.log(`Updated pi-stick: ${pkg.version} → ${version}`);
+			console.log(`Updated pi-pets: ${pkg.version} → ${version}`);
 		}
 		reconcileImage(binary);
 	});

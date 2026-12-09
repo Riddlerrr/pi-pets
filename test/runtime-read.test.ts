@@ -8,7 +8,7 @@ import { AgentExecutionEnv } from "../runtime/tools/agent-execution-env.ts";
 import { readTool, withReadDiagnostics } from "../runtime/tools/read.ts";
 
 test("read uses Pi line ranges, bounded output and image results inside the agent's path policy", async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-stick-read-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-pets-read-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	await writeFile(join(dir, "note.txt"), "abcd\néfgh\nijk");
 	const tool = withReadDiagnostics(readTool);

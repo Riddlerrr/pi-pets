@@ -129,7 +129,7 @@ async function spawnWorker(id: string, fd: number, freshContinue = false) {
 		const child = spawn(process.execPath, args, {
 			detached: true,
 			stdio: ["ignore", log, log, fd, control],
-			env: { ...process.env, ...(devMode ? { PI_STICK_DEV: "1" } : {}) },
+			env: { ...process.env, ...(devMode ? { PI_PETS_DEV: "1" } : {}) },
 		});
 		await once(child, "spawn");
 		child.unref();
@@ -204,7 +204,7 @@ export async function launchRun(opts: LaunchRunOptions): Promise<string> {
 	} finally {
 		fs.closeSync(fd);
 	}
-	console.log(`Run: ${id}\nFollow: pistick follow ${id}`);
+	console.log(`Run: ${id}\nFollow: pipets follow ${id}`);
 	return id;
 }
 
@@ -225,9 +225,9 @@ export async function launchResume(id: string, retryHook = false): Promise<strin
 	if (!fs.existsSync(dir)) throw Error(`Unknown run: ${id}`);
 	const fd = fs.openSync(runLock(id), "a");
 	try {
-		if (!tryLock(fd)) throw Error(`Run ${id} is currently active; use 'pistick follow ${id}'`);
+		if (!tryLock(fd)) throw Error(`Run ${id} is currently active; use 'pipets follow ${id}'`);
 		const cfg = readState(dir);
-		if (cfg.exitCode === 0) throw Error("Run already completed; use 'pistick continue' for follow-up instructions");
+		if (cfg.exitCode === 0) throw Error("Run already completed; use 'pipets continue' for follow-up instructions");
 		verifySnapshots(dir, cfg);
 		if (needsSession(cfg)) requireSession(id);
 		const effect = pendingEffect(cfg.phase);
@@ -240,7 +240,7 @@ export async function launchResume(id: string, retryHook = false): Promise<strin
 	} finally {
 		fs.closeSync(fd);
 	}
-	console.log(`Resuming: ${id}\nFollow: pistick follow ${id}`);
+	console.log(`Resuming: ${id}\nFollow: pipets follow ${id}`);
 	return id;
 }
 
@@ -257,7 +257,7 @@ export async function launchContinue(id: string, promptText: string, keepUp?: bo
 		const task = new TaskEnv(id, project.name);
 		if (!fs.existsSync(task.repo)) throw Error(`Workspace for run ${id} is no longer present`);
 		requireSession(id);
-		if (cfg.exitCode !== 0) throw Error(`Current turn did not finish successfully; use 'pistick resume ${id}'`);
+		if (cfg.exitCode !== 0) throw Error(`Current turn did not finish successfully; use 'pipets resume ${id}'`);
 		cfg.phase = "agent";
 		delete cfg.exitCode;
 		cfg.mode = "continue";
@@ -270,7 +270,7 @@ export async function launchContinue(id: string, promptText: string, keepUp?: bo
 	} finally {
 		fs.closeSync(fd);
 	}
-	console.log(`Continuing: ${id}\nFollow: pistick follow ${id}`);
+	console.log(`Continuing: ${id}\nFollow: pipets follow ${id}`);
 	return id;
 }
 
@@ -686,7 +686,7 @@ export async function cleanup(days: number, dry: boolean) {
 	const runsDir = join(STATE, "runs");
 	const cutoff = Date.now() - days * 86400000;
 	if (!fs.existsSync(runsDir)) {
-		console.log("No eligible pi-stick runs.");
+		console.log("No eligible pi-pets runs.");
 		return;
 	}
 	const isInterrupted = (dir: string) => readState(dir).exitCode === undefined;
@@ -718,10 +718,10 @@ export async function cleanup(days: number, dry: boolean) {
 		);
 	}
 	if (!items.length) {
-		console.log("No eligible pi-stick runs.");
+		console.log("No eligible pi-pets runs.");
 		return;
 	}
-	if (dry || (await prompt("Permanently delete listed pi-stick runs? [y/N] ")).toLowerCase() !== "y") return;
+	if (dry || (await prompt("Permanently delete listed pi-pets runs? [y/N] ")).toLowerCase() !== "y") return;
 	for (const { id, key, lastUsed, interrupted } of items) {
 		const dir = runDir(id);
 		let fd: number;

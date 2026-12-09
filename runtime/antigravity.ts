@@ -12,7 +12,7 @@ const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const failures = {
 	quota: "Antigravity quota exceeded or rate limited",
 	model: "Antigravity model unavailable for this account or selection not confirmed",
-	login: "Antigravity authentication failed; run pistick auth login antigravity-acp",
+	login: "Antigravity authentication failed; run pipets auth login antigravity-acp",
 	tls: "Antigravity TLS certificate verification failed",
 	provider: "Antigravity ACP request failed",
 };

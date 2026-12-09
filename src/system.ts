@@ -152,7 +152,7 @@ export interface EphemeralContainerOptions {
 
 export function ephemeralArgs(opts: EphemeralContainerOptions): string[] {
 	const args = isolatedRun(opts.network);
-	if (opts.runId) args.push("--name", agentName(opts.runId), "--label", `pi-stick.run=${opts.runId}`);
+	if (opts.runId) args.push("--name", agentName(opts.runId), "--label", `pi-pets.run=${opts.runId}`);
 	if (opts.acpChannel) args.push("--mount", `type=bind,src=${opts.acpChannel},dst=/channel,readonly`);
 	if (opts.tmpfsProbe) {
 		const uid = process.getuid?.();
@@ -245,7 +245,7 @@ export async function probe(image = IMAGE): Promise<void> {
 		child.stdin.end();
 		const [code] = await exit;
 		if (code !== 0 || !ready)
-			throw Error("Ephemeral agent runtime self-check failed; if incompatible, run pistick containers build");
+			throw Error("Ephemeral agent runtime self-check failed; if incompatible, run pipets containers build");
 	} finally {
 		lines.close();
 		child.stdin.destroy();
@@ -279,7 +279,7 @@ export async function doctor(extraChecks: Array<[string, () => unknown | Promise
 		[
 			"Project base Compose recipes",
 			() => {
-				for (const p of listProjects()) validateCompose(p.folder, `pi-stick-${p.name}-check`);
+				for (const p of listProjects()) validateCompose(p.folder, `pi-pets-${p.name}-check`);
 			},
 		],
 		...extraChecks,
@@ -298,7 +298,7 @@ export async function doctor(extraChecks: Array<[string, () => unknown | Promise
 	return ok;
 }
 
-const inputLabel = "io.pi-stick.build-inputs.sha256";
+const inputLabel = "io.pi-pets.build-inputs.sha256";
 
 export function imageFingerprint(stage?: string, assets = ASSETS) {
 	const hash = createHash("sha256");
@@ -334,18 +334,18 @@ export function checkImageInputs() {
 		]);
 	} catch {
 		throw Error(
-			`Cannot inspect ${IMAGE}. Check Docker access; if the image is missing, run pistick containers build.`,
+			`Cannot inspect ${IMAGE}. Check Docker access; if the image is missing, run pipets containers build.`,
 		);
 	}
 	if (!label || label === "<no value>")
-		throw Error(`Image ${IMAGE} has no build fingerprint. Run pistick containers build to record one.`);
+		throw Error(`Image ${IMAGE} has no build fingerprint. Run pipets containers build to record one.`);
 	if (label !== imageFingerprint())
-		throw Error(`Image ${IMAGE} does not match installed runtime files. Run pistick containers build.`);
+		throw Error(`Image ${IMAGE} does not match installed runtime files. Run pipets containers build.`);
 }
 
 export function buildImage(activeRunCount: number) {
 	if (activeRunCount > 0) throw Error(`Cannot build while ${activeRunCount} task run(s) are active`);
-	const stage = fs.mkdtempSync(join(tmpdir(), "pi-stick-build-"));
+	const stage = fs.mkdtempSync(join(tmpdir(), "pi-pets-build-"));
 	try {
 		run(["docker", "build", "--label", `${inputLabel}=${imageFingerprint(stage)}`, "-t", IMAGE, stage]);
 	} finally {

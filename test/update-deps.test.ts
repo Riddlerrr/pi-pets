@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 test("maintainer update preserves Node line, requests only runtime deps and publishes only after the candidate passes its offline probe", (t) => {
-	const root = fs.mkdtempSync(join(tmpdir(), "pi-stick-maintainer-"));
+	const root = fs.mkdtempSync(join(tmpdir(), "pi-pets-maintainer-"));
 	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 	const scripts = join(root, "scripts");
 	fs.mkdirSync(scripts);
@@ -30,7 +30,7 @@ switch(args[0]) {
 case 'buildx': assert.deepEqual(args.slice(1), ['imagetools','inspect','node:24-bookworm-slim']); console.log('Digest: sha256:${"b".repeat(64)}'); break;
 case 'build': {
   const [,flag,tag,dir] = args;
-  assert.equal(flag,'-t'); assert.match(tag,/^pi-stick:deps-/);
+  assert.equal(flag,'-t'); assert.match(tag,/^pi-pets:deps-/);
   assert.equal(fs.readFileSync(dir+'/package-lock.json','utf8'), 'updated lock');
   assert.ok(fs.readFileSync(dir+'/Dockerfile','utf8').includes('NPM_VERSION=11.0.0'));
   if (process.env.FAIL_STEP === 'build') process.exit(1);
@@ -87,7 +87,7 @@ else {
 });
 
 test("dev update targets all dev dependencies without needing Docker or runtime assets", (t) => {
-	const root = fs.mkdtempSync(join(tmpdir(), "pi-stick-dev-deps-"));
+	const root = fs.mkdtempSync(join(tmpdir(), "pi-pets-dev-deps-"));
 	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 	const scripts = join(root, "scripts");
 	fs.mkdirSync(scripts);

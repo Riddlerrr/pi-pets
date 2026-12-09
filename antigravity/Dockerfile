@@ -10,8 +10,8 @@ COPY --chmod=0644 package*.json ./
 RUN npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 COPY --from=acp /opt/acp /opt/acp
 COPY --chmod=0644 *.mjs ./
-ARG PISTICK_UID=1000
-RUN install -d -o "$PISTICK_UID" -m 0700 /acp-profile
+ARG PIPETS_UID=1000
+RUN install -d -o "$PIPETS_UID" -m 0700 /acp-profile
 ENV AGY_ACP_BIN=/opt/acp/agy_acp_server.par AGY_ACP_FORCE_FILE_STORAGE=1 GEMINI_HOME=/acp-profile SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt HOME=/tmp PI_CODING_AGENT_DIR=/tmp/pi JITI_FS_CACHE=false
 USER node
 WORKDIR /tmp

@@ -2,11 +2,11 @@ import * as fs from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 export const CONTAINER_REPO_DIR = "/workspace/repo";
-export const WORKSPACE_DIR = process.env.PI_STICK_WORKSPACE_DIR ?? CONTAINER_REPO_DIR;
-export const SCRATCH_DIR = process.env.PI_STICK_SCRATCH_DIR ?? "/scratch";
+export const WORKSPACE_DIR = process.env.PI_PETS_WORKSPACE_DIR ?? CONTAINER_REPO_DIR;
+export const SCRATCH_DIR = process.env.PI_PETS_SCRATCH_DIR ?? "/scratch";
 const readOnlyMounts = [
-	["/context", process.env.PI_STICK_CONTEXT_DIR ?? "/context"],
-	["/skills", process.env.PI_STICK_SKILLS_DIR ?? "/skills"],
+	["/context", process.env.PI_PETS_CONTEXT_DIR ?? "/context"],
+	["/skills", process.env.PI_PETS_SKILLS_DIR ?? "/skills"],
 ] as const;
 
 export interface AgentContext {

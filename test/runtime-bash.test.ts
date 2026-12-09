@@ -42,7 +42,7 @@ test("bash routes service, timeout and cancellation to the broker and streams sp
 
 for (const brokerFailed of [false, true]) {
 	test(`bash spills raw bytes when a final UTF-8 replacement crosses the limit (brokerFailed=${brokerFailed})`, async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "pi-stick-bash-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-pets-bash-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const bytes = Buffer.alloc(50 * 1024, "a");
 		bytes[bytes.length - 1] = 0xc2;
@@ -82,7 +82,7 @@ for (const [name, chunks, capped] of [
 	["overflow", [...Array<Buffer>(32).fill(Buffer.alloc(1024 * 1024, "a")), Buffer.from("last")], true],
 ] as const) {
 	test(`bash scratch log: ${name}`, async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "pi-stick-bash-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-pets-bash-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const tool = createBashTool(async (_args, _id, emit) => {
 			for (const chunk of chunks) emit(chunk);

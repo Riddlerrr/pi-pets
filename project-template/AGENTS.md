@@ -16,5 +16,5 @@ and local service URLs here so agents running actions against this project know
 how to verify their work.
 
 Keep development-only bind mounts and host ports in `compose.override.yaml`;
-pi-stick tasks use only the base `compose.yaml` with isolated per-task mounts
+pi-pets tasks use only the base `compose.yaml` with isolated per-task mounts
 and networks. Do not put secrets here.

@@ -2,14 +2,14 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { command, devMode, run, STATE } from "./platform.ts";
 
-export const IMAGE = process.env.PI_STICK_IMAGE || (devMode ? "pi-stick:dev" : "pi-stick:current");
+export const IMAGE = process.env.PI_PETS_IMAGE || (devMode ? "pi-pets:dev" : "pi-pets:current");
 
-export const agentName = (id: string) => `pi-stick-agent-${id}`;
+export const agentName = (id: string) => `pi-pets-agent-${id}`;
 
 export const acpChannelDir = (id: string) => join(STATE, "runs", id, "acp-channel");
 
 export function removeOrphanAgent(id: string) {
-	for (const name of [agentName(id), `pi-stick-acp-${id}`]) removeOwnedContainer(id, name);
+	for (const name of [agentName(id), `pi-pets-acp-${id}`]) removeOwnedContainer(id, name);
 	rmSync(acpChannelDir(id), { recursive: true, force: true });
 }
 
@@ -25,7 +25,7 @@ function removeOwnedContainer(id: string, name: string) {
 				"--filter",
 				`name=^/${name}$`,
 				"--format",
-				'{{.ID}} {{.Label "pi-stick.run"}}',
+				'{{.ID}} {{.Label "pi-pets.run"}}',
 			],
 			opts,
 		)

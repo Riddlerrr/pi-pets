@@ -250,7 +250,7 @@ export function agentInstructions(
 		const entry = catalog.find((skill) => skill.name === name);
 		if (!entry || !validSkillName(name))
 			throw new RunFailure(
-				`Agent '${agent.name}' requires unavailable skill '${name}'; inspect the pinned skills with pistick show`,
+				`Agent '${agent.name}' requires unavailable skill '${name}'; inspect the pinned skills with pipets show`,
 			);
 		const markdown = fs.readFileSync(join(pinnedDir, name, "SKILL.md"));
 		bytes += markdown.length;

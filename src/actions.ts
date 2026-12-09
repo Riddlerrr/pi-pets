@@ -343,7 +343,7 @@ export function loadAction(name: string, project?: ProjectInfo, overrides: Model
 	if (fs.lstatSync(globDir, { throwIfNoEntry: false })?.isDirectory())
 		return loadActionFromDir(name, globDir, "global", overrides);
 	throw Error(
-		`Unknown action '${name}'; create one with: pistick create action ${name}${project ? ` --project ${project.name}` : ""}`,
+		`Unknown action '${name}'; create one with: pipets create action ${name}${project ? ` --project ${project.name}` : ""}`,
 	);
 }
 
@@ -425,7 +425,7 @@ export function createAction(name: string, project?: ProjectInfo): string {
 	const manifest: ActionManifest = {
 		$schema: schemaRel,
 		name,
-		description: "Custom pi-stick action",
+		description: "Custom pi-pets action",
 		orchestrator: { instructions: "instructions.md" },
 	};
 	writeJson(join(dest, "action.json"), manifest);
@@ -457,24 +457,24 @@ export interface HookEnvContext {
 export function runHook(source: string, envCtx: HookEnvContext) {
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
-		PI_STICK_RUN_ID: envCtx.runId,
-		PI_STICK_PROJECT: envCtx.project.name,
-		PI_STICK_PROJECT_DIR: envCtx.project.folder,
-		PI_STICK_ACTION: envCtx.action.name,
-		PI_STICK_ACTION_DIR: envCtx.action.dir,
-		PI_STICK_HOOK_SOURCE_DIR: dirname(source),
-		PI_STICK_RUN_DIR: envCtx.runDir,
-		PI_STICK_REPO: envCtx.repoDir,
-		PI_STICK_SCRATCH: envCtx.scratchDir,
-		PI_STICK_CONTEXT: envCtx.contextDir,
-		PI_STICK_REF: envCtx.ref ?? "",
-		PI_STICK_BASE_HEAD: envCtx.baseHead ?? "",
-		PI_STICK_PROMPT: envCtx.prompt,
-		PI_STICK_INPUTS_JSON: JSON.stringify(envCtx.inputs),
-		PI_STICK_EXIT_CODE: envCtx.exitCode?.toString(),
-		PI_STICK_REPORT_FILE: envCtx.reportFile,
-		PI_STICK_PATCH_FILE: envCtx.patchFile,
-		PI_STICK_OUTPUTS_DIR: envCtx.outputsDir,
+		PI_PETS_RUN_ID: envCtx.runId,
+		PI_PETS_PROJECT: envCtx.project.name,
+		PI_PETS_PROJECT_DIR: envCtx.project.folder,
+		PI_PETS_ACTION: envCtx.action.name,
+		PI_PETS_ACTION_DIR: envCtx.action.dir,
+		PI_PETS_HOOK_SOURCE_DIR: dirname(source),
+		PI_PETS_RUN_DIR: envCtx.runDir,
+		PI_PETS_REPO: envCtx.repoDir,
+		PI_PETS_SCRATCH: envCtx.scratchDir,
+		PI_PETS_CONTEXT: envCtx.contextDir,
+		PI_PETS_REF: envCtx.ref ?? "",
+		PI_PETS_BASE_HEAD: envCtx.baseHead ?? "",
+		PI_PETS_PROMPT: envCtx.prompt,
+		PI_PETS_INPUTS_JSON: JSON.stringify(envCtx.inputs),
+		PI_PETS_EXIT_CODE: envCtx.exitCode?.toString(),
+		PI_PETS_REPORT_FILE: envCtx.reportFile,
+		PI_PETS_PATCH_FILE: envCtx.patchFile,
+		PI_PETS_OUTPUTS_DIR: envCtx.outputsDir,
 	};
 	run([source], { cwd: envCtx.repoDir, env });
 }

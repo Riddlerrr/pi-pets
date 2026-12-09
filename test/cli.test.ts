@@ -14,13 +14,13 @@ import { ephemeralArgs, parseModelSpec } from "../src/system.ts";
 import { TaskEnv, validateCompose } from "../src/tasks.ts";
 
 function fixture(t: TestContext, copyRelease = false) {
-	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-stick-test-"));
+	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-pets-test-"));
 	const app = join(tmp, "install");
 	const bin = join(tmp, "bin");
 	t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 	fs.mkdirSync(app);
 	fs.mkdirSync(bin);
-	let binary = process.env.PI_STICK_TEST_BINARY;
+	let binary = process.env.PI_PETS_TEST_BINARY;
 	if (binary && copyRelease) {
 		const dir = join(tmp, "release");
 		fs.cpSync(join(dirname(binary), "share"), join(dir, "share"), { recursive: true });
@@ -31,29 +31,29 @@ function fixture(t: TestContext, copyRelease = false) {
 	if (!binary) {
 		for (const name of [
 			"src",
-			"pistick",
-			"pistick-dev",
+			"pipets",
+			"pipets-dev",
 			"package.json",
 			"package-lock.json",
 			".dockerignore",
 			"project-template",
 			"prompts",
-			"skills/pi-stick",
+			"skills/pi-pets",
 			"runtime",
 			"Dockerfile",
 			"action.schema.json",
 		])
 			fs.cpSync(join(import.meta.dirname, "..", name), join(app, name), { recursive: true });
 	}
-	const cli = join(bin, "pistick");
-	fs.symlinkSync(binary ?? join(app, "pistick"), cli);
+	const cli = join(bin, "pipets");
+	fs.symlinkSync(binary ?? join(app, "pipets"), cli);
 	const env = {
 		...process.env,
 		HOME: tmp,
-		PI_STICK_HOME: app,
-		PI_STICK_DEV: undefined,
-		PI_STICK_DEV_HOME: undefined,
-		PI_STICK_IMAGE: undefined,
+		PI_PETS_HOME: app,
+		PI_PETS_DEV: undefined,
+		PI_PETS_DEV_HOME: undefined,
+		PI_PETS_IMAGE: undefined,
 		PATH: `${bin}:${process.env.PATH}`,
 		GIT_CONFIG_NOSYSTEM: "1",
 		GIT_CONFIG_GLOBAL: join(tmp, ".gitconfig"),
@@ -126,10 +126,10 @@ test("version reports the CLI package version without creating state", (t) => {
 	const { app, ok, fail } = fixture(t);
 	const { version } = JSON.parse(read(join(import.meta.dirname, "..", "package.json")));
 	assert.equal(ok(["version"]), `${version}\n`);
-	assert.match(ok(["run", "app", "act", "--help"]), /^Usage: pistick run /);
-	assert.match(ok(["continue", "id", "-h"]), /^Usage: pistick continue /);
-	fail(["version", "--", "--help"], /Usage: pistick version/);
-	fail(["version", "extra"], /Usage: pistick version/);
+	assert.match(ok(["run", "app", "act", "--help"]), /^Usage: pipets run /);
+	assert.match(ok(["continue", "id", "-h"]), /^Usage: pipets continue /);
+	fail(["version", "--", "--help"], /Usage: pipets version/);
+	fail(["version", "extra"], /Usage: pipets version/);
 	assert.ok(!fs.existsSync(join(app, "state")));
 });
 
@@ -138,12 +138,12 @@ test("container-only commands require the containers namespace", (t) => {
 	assert.match(ok(["containers", "--help"]), /containers .*stop RUN_ID .*build/);
 	fail(["containers", "stop", "bad-id"], /Invalid run ID/);
 	fail(["containers", "stop", "--yes"], /Unknown option/);
-	fail(["containers", "update"], /Usage: pistick containers/);
-	fail(["containers", "build", "extra"], /Usage: pistick containers/);
-	assert.equal(ok(["update", "--help"]), "Usage: pistick update\n");
+	fail(["containers", "update"], /Usage: pipets containers/);
+	fail(["containers", "build", "extra"], /Usage: pipets containers/);
+	assert.equal(ok(["update", "--help"]), "Usage: pipets update\n");
 	fail(["update"], /requires a managed Linux installation/);
 	fail(["--dev", "update"], /requires a managed Linux installation/);
-	fail(["update", "extra"], /Usage: pistick update/);
+	fail(["update", "extra"], /Usage: pipets update/);
 	for (const cmd of ["stop", "build"]) fail([cmd], /Usage:/);
 });
 
@@ -160,9 +160,9 @@ test("containers build passes the installed lockfile to Docker without sending r
 		const [cmd, labelFlag, label, flag, image, context] = process.argv.slice(2);
 		if (cmd === 'image') { console.log(fs.readFileSync(${JSON.stringify(labelFile)}, 'utf8')); process.exit(0); }
 		assert.equal(labelFlag, '--label');
-		assert.match(label, /^io\\.pi-stick\\.build-inputs\\.sha256=[0-9a-f]{64}$/);
+		assert.match(label, /^io\\.pi-pets\\.build-inputs\\.sha256=[0-9a-f]{64}$/);
 		fs.writeFileSync(${JSON.stringify(labelFile)}, label.split('=')[1]);
-		assert.deepEqual([cmd, flag, image], ['build', '-t', ${JSON.stringify(process.env.PI_STICK_IMAGE || "pi-stick:current")}]);
+		assert.deepEqual([cmd, flag, image], ['build', '-t', ${JSON.stringify(process.env.PI_PETS_IMAGE || "pi-pets:current")}]);
 		assert.equal(fs.readFileSync(context + '/package-lock.json', 'utf8'), fs.readFileSync(${JSON.stringify(join(assets, "package-lock.json"))}, 'utf8'));
 		assert.deepEqual(fs.readdirSync(context + '/runtime/tools/nested'), fs.readdirSync(${JSON.stringify(nested)}));
 		const name = fs.readdirSync(${JSON.stringify(nested)})[0];
@@ -240,11 +240,11 @@ test("task refs resolve locally first, then fetch from the recorded project sour
 test("project links use the alias for discovery and the trusted target for actions", (t) => {
 	const { app, tmp, ok, fail } = fixture(t);
 	const projects = join(app, "projects");
-	const folder = join(tmp, "config/pistick");
+	const folder = join(tmp, "config/pipets");
 	fs.mkdirSync(projects);
 	fs.mkdirSync(folder, { recursive: true });
 	fs.writeFileSync(join(folder, "compose.yaml"), "services: {}");
-	fs.symlinkSync("../../config/pistick", join(projects, "demo"));
+	fs.symlinkSync("../../config/pipets", join(projects, "demo"));
 	fs.symlinkSync("absent", join(projects, "broken"));
 	fs.symlinkSync("loop", join(projects, "loop"));
 	const reserved = join(app, "state/fake");
@@ -266,7 +266,7 @@ test("settings projects_dir validation", (t) => {
 	const { assets, env, source, tmp, ok, fail } = fixture(t);
 	const home = join(tmp, "data");
 	fs.mkdirSync(home);
-	env.PI_STICK_HOME = home;
+	env.PI_PETS_HOME = home;
 	const conf = join(home, "settings.json");
 	writeJson(conf, { projects_dir: "~/my projects" });
 	ok(["create", "project", "demo", "--repo", source]);
@@ -292,7 +292,7 @@ test("first launch through a symlinked home keeps projects outside run state", (
 	const home = join(tmp, "home-link");
 	fs.symlinkSync(tmp, home);
 	env.HOME = home;
-	env.PI_STICK_HOME = `${tmp}/missing/../home-link/first-install`;
+	env.PI_PETS_HOME = `${tmp}/missing/../home-link/first-install`;
 	const conf = join(tmp, "first-install/settings.json");
 	fs.mkdirSync(dirname(conf), { recursive: true });
 	writeJson(conf, { projects_dir: "~/first-install/state/runs" });
@@ -300,9 +300,9 @@ test("first launch through a symlinked home keeps projects outside run state", (
 
 	writeJson(conf, { projects_dir: join(app, "projects") });
 	ok(["actions", "--project", "demo"]);
-	env.PI_STICK_HOME = join(home, "another-install");
+	env.PI_PETS_HOME = join(home, "another-install");
 	fail(["actions", "--project", "demo"], /Unknown project demo/);
-	writeJson(join(env.PI_STICK_HOME, "settings.json"), { projects_dir: join(app, "projects") });
+	writeJson(join(env.PI_PETS_HOME, "settings.json"), { projects_dir: join(app, "projects") });
 	ok(["actions", "--project", "demo"]);
 });
 
@@ -515,7 +515,7 @@ test("runner must share the default network with the agent before run preparatio
 	};
 	const compose = join(folder, "compose.yaml");
 	writeJson(compose, recipe);
-	validateCompose(folder, "pi-stick-demo-check");
+	validateCompose(folder, "pi-pets-demo-check");
 	recipe.services.runner.networks = ["private"];
 	writeJson(compose, recipe);
 	fail(["run", "demo", "check"], /Attach the runner service to the default network/);
@@ -531,7 +531,7 @@ test("ephemeral container args enforce hardening and model spec validation", () 
 	assert.throws(() => parseModelSpec("no-slash"), /provider\/modelId/);
 	if (process.getuid?.()) {
 		const argv = ephemeralArgs({
-			network: "pi-stick-demo-abc_default",
+			network: "pi-pets-demo-abc_default",
 			workspace: "/tmp/workspace",
 			scratch: "/tmp/scratch",
 			context: "/tmp/context",
@@ -542,7 +542,7 @@ test("ephemeral container args enforce hardening and model spec validation", () 
 		assert.ok(argv.includes("--read-only"));
 		assert.ok(argv.includes("ALL"));
 		assert.ok(argv.includes("no-new-privileges:true"));
-		assert.ok(argv.includes("pi-stick-demo-abc_default"));
+		assert.ok(argv.includes("pi-pets-demo-abc_default"));
 		assert.ok(argv.includes("/tmp/workspace:/workspace"));
 		assert.ok(!argv.some((arg) => arg.endsWith(":/workspace/repo")));
 		assert.ok(argv.includes("/tmp/scratch:/scratch"));
@@ -572,7 +572,7 @@ test("diff without the original project preserves patch bytes and publishes only
 	);
 	const bytes = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
 	fs.writeFileSync(join(repo, "example.txt"), bytes);
-	const diff = () => execFileSync(join(bin, "pistick"), ["diff", id], { env });
+	const diff = () => execFileSync(join(bin, "pipets"), ["diff", id], { env });
 	const patchFile = join(dir, "changes.patch");
 	const name = "отчёт\n[1]\t\x1b.md";
 	fs.writeFileSync(join(repo, name), "new\n");
@@ -721,7 +721,7 @@ test("cleanup rechecks listed runs after confirmation", async (t) => {
 		fs.writeFileSync(join(dir, "last-used"), "");
 		fs.utimesSync(join(dir, "last-used"), 1, 1);
 	}
-	const child = spawn(join(bin, "pistick"), ["cleanup"], { env, timeout: 10000 });
+	const child = spawn(join(bin, "pipets"), ["cleanup"], { env, timeout: 10000 });
 	const exit = closed(child);
 	let output = "";
 	let fd: number | undefined;
@@ -796,7 +796,7 @@ test("cleanup verifies and removes the orphan under lock before Compose teardown
 });
 
 test("agent-runtime offline self-check exercises canonical paths, scratch, concurrent search, delegate, Codemode, and JSONL RPC", async (t) => {
-	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-stick-rt-"));
+	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-pets-rt-"));
 	const workspace = join(tmp, "workspace");
 	const scratch = join(tmp, "scratch");
 	const sessions = join(tmp, "sessions");
@@ -843,9 +843,9 @@ test("agent-runtime offline self-check exercises canonical paths, scratch, concu
 		env: {
 			...process.env,
 			PATH: `${bin}:${process.env.PATH}`,
-			PI_STICK_SESSIONS_DIR: sessions,
-			PI_STICK_WORKSPACE_DIR: workspace,
-			PI_STICK_SCRATCH_DIR: scratch,
+			PI_PETS_SESSIONS_DIR: sessions,
+			PI_PETS_WORKSPACE_DIR: workspace,
+			PI_PETS_SCRATCH_DIR: scratch,
 		},
 		stdio: ["pipe", "pipe", "pipe"],
 	});
@@ -909,7 +909,7 @@ test("doctor checks Git in the selected image independently of its bundled runti
 		if (a[0] === 'image') console.log(require('fs').readFileSync(${JSON.stringify(join(tmp, "label"))},'utf8'));
 		if (a[0] !== 'run') process.exit(0);
 		if (a.includes('/app/runtime/main.ts')) require('node:readline').createInterface({input:process.stdin}).once('line', line => console.log(JSON.stringify({type:'response', command:'run', id:JSON.parse(line).id, success:true, data:{ready:true}})));
-		else if (a.slice(-3).join(' ') === 'pi-stick:current git --version' && a[a.indexOf('--network')+1] === 'none' && !a.includes('-v')) {
+		else if (a.slice(-3).join(' ') === 'pi-pets:current git --version' && a[a.indexOf('--network')+1] === 'none' && !a.includes('-v')) {
 			if (!require('node:fs').existsSync(${JSON.stringify(installed)})) process.exit(127);
 			console.log('git version 2.39.5');
 		} else process.exit(1);`,
@@ -917,7 +917,7 @@ test("doctor checks Git in the selected image independently of its bundled runti
 	assert.equal(invoke(["containers", "build"]).status, 0);
 	const missing = invoke(["doctor"]);
 	assert.equal(missing.status, 1);
-	assert.match(missing.stdout, /FAIL.*Cannot run git --version in agent image 'pi-stick:current'/);
+	assert.match(missing.stdout, /FAIL.*Cannot run git --version in agent image 'pi-pets:current'/);
 	fs.writeFileSync(installed, "");
 	const ready = invoke(["doctor"]);
 	assert.equal(ready.status, 0, ready.stdout + ready.stderr);
@@ -1020,7 +1020,7 @@ test("missing required skills fail before the prepare hook", (t) => {
 		agents: { reviewer: { requiredSkills: ["missing"] } },
 		hooks: { prepare: "prepare" },
 	});
-	fs.writeFileSync(join(dir, "prepare"), '#!/bin/sh\ntouch "$PI_STICK_RUN_DIR/should-not-run"\n', { mode: 0o700 });
+	fs.writeFileSync(join(dir, "prepare"), '#!/bin/sh\ntouch "$PI_PETS_RUN_DIR/should-not-run"\n', { mode: 0o700 });
 	const r = invoke(["run", "demo", "audit"]);
 	assert.equal(r.status, 1);
 	assert.match(r.stdout, /Agent 'reviewer' requires unavailable skill 'missing'/);
@@ -1128,16 +1128,14 @@ test("kill interrupts a blocked prepare hook before any agent container exists",
 		orchestrator: { instructions: "instructions.md" },
 	});
 	const ready = join(tmp, "hook-ready");
-	fs.writeFileSync(
-		join(action, "wait.sh"),
-		`#!/bin/sh\nprintf '%s' "$PI_STICK_RUN_ID" > "${ready}"\nexec sleep 15\n`,
-		{ mode: 0o700 },
-	);
+	fs.writeFileSync(join(action, "wait.sh"), `#!/bin/sh\nprintf '%s' "$PI_PETS_RUN_ID" > "${ready}"\nexec sleep 15\n`, {
+		mode: 0o700,
+	});
 	stub(
 		"docker",
 		`if (process.argv.includes('config')) console.log(JSON.stringify({services:{runner:{networks:{default:null},volumes:[{type:'volume',source:'source',target:'/workspace'}]}}}));`,
 	);
-	const child = spawn(join(bin, "pistick"), ["run", "demo", "wait"], { env, stdio: "ignore" });
+	const child = spawn(join(bin, "pipets"), ["run", "demo", "wait"], { env, stdio: "ignore" });
 	const done = closed(child);
 	const deadline = Date.now() + 8000;
 	while (!fs.existsSync(ready) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
@@ -1217,10 +1215,10 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 	git("add", skill);
 	git("commit", "-qm", "commit skill");
 	Object.assign(env, {
-		PI_STICK_EXIT_CODE: "9",
-		PI_STICK_REPORT_FILE: "stale-report",
-		PI_STICK_PATCH_FILE: "stale-patch",
-		PI_STICK_OUTPUTS_DIR: "stale-outputs",
+		PI_PETS_EXIT_CODE: "9",
+		PI_PETS_REPORT_FILE: "stale-report",
+		PI_PETS_PATCH_FILE: "stale-patch",
+		PI_PETS_OUTPUTS_DIR: "stale-outputs",
 	});
 	ok(["create", "project", "demo", "--repo", source]);
 	ok(["create", "action", "fix"]);
@@ -1230,7 +1228,7 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 	fs.mkdirSync(hooksDir, { recursive: true });
 	const prepareScript = join(hooksDir, "prepare.sh");
 	const afterScript = join(hooksDir, "after.sh");
-	fs.writeFileSync(join(hooksDir, "helper"), '#!/bin/sh\ntest "$(cat "$PI_STICK_ACTION_DIR/template")" = pinned\n', {
+	fs.writeFileSync(join(hooksDir, "helper"), '#!/bin/sh\ntest "$(cat "$PI_PETS_ACTION_DIR/template")" = pinned\n', {
 		mode: 0o700,
 	});
 	fs.writeFileSync(join(actionDir, "template"), "pinned");
@@ -1250,12 +1248,12 @@ test("end-to-end run, hooks, multiplexed RPC, diff, continue, and resume", async
 	fs.writeFileSync(join(actionDir, "instructions.md"), "PINNED INSTRUCTIONS");
 	fs.writeFileSync(
 		prepareScript,
-		`#!/usr/bin/env bash\nset -euo pipefail\n[[ ! -v PI_STICK_EXIT_CODE && ! -v PI_STICK_REPORT_FILE && ! -v PI_STICK_PATCH_FILE && ! -v PI_STICK_OUTPUTS_DIR ]]\nprintf 'ticket=%s\\n' "$PI_STICK_INPUTS_JSON" > "$PI_STICK_CONTEXT/ticket.txt"\n`,
+		`#!/usr/bin/env bash\nset -euo pipefail\n[[ ! -v PI_PETS_EXIT_CODE && ! -v PI_PETS_REPORT_FILE && ! -v PI_PETS_PATCH_FILE && ! -v PI_PETS_OUTPUTS_DIR ]]\nprintf 'ticket=%s\\n' "$PI_PETS_INPUTS_JSON" > "$PI_PETS_CONTEXT/ticket.txt"\n`,
 		{ mode: 0o700 },
 	);
 	fs.writeFileSync(
 		afterScript,
-		`#!/usr/bin/env bash\nset -euo pipefail\n[[ "$PI_STICK_ACTION_DIR" == "$PI_STICK_RUN_DIR/action-snapshot/action" && "$PI_STICK_HOOK_SOURCE_DIR" == "$PI_STICK_ACTION_DIR/hooks" && "$0" == "$PI_STICK_HOOK_SOURCE_DIR/after.sh" && "$PWD" == "$PI_STICK_REPO" ]]\n"$(dirname "$0")/helper"\n[[ ! -e ${JSON.stringify(failHook)} ]]\nif [[ -d "$PI_STICK_RUN_DIR/outputs" ]]; then [[ "$PI_STICK_OUTPUTS_DIR" == "$PI_STICK_RUN_DIR/outputs" ]]; else [[ ! -v PI_STICK_OUTPUTS_DIR ]]; fi\nprintf '{"code":%s,"report":"%s","patch":"%s"}\n' "$PI_STICK_EXIT_CODE" "$PI_STICK_REPORT_FILE" "\${PI_STICK_PATCH_FILE:-}" > ${JSON.stringify(afterMarker)}\n`,
+		`#!/usr/bin/env bash\nset -euo pipefail\n[[ "$PI_PETS_ACTION_DIR" == "$PI_PETS_RUN_DIR/action-snapshot/action" && "$PI_PETS_HOOK_SOURCE_DIR" == "$PI_PETS_ACTION_DIR/hooks" && "$0" == "$PI_PETS_HOOK_SOURCE_DIR/after.sh" && "$PWD" == "$PI_PETS_REPO" ]]\n"$(dirname "$0")/helper"\n[[ ! -e ${JSON.stringify(failHook)} ]]\nif [[ -d "$PI_PETS_RUN_DIR/outputs" ]]; then [[ "$PI_PETS_OUTPUTS_DIR" == "$PI_PETS_RUN_DIR/outputs" ]]; else [[ ! -v PI_PETS_OUTPUTS_DIR ]]; fi\nprintf '{"code":%s,"report":"%s","patch":"%s"}\n' "$PI_PETS_EXIT_CODE" "$PI_PETS_REPORT_FILE" "\${PI_PETS_PATCH_FILE:-}" > ${JSON.stringify(afterMarker)}\n`,
 		{ mode: 0o700 },
 	);
 
@@ -1536,7 +1534,7 @@ if (has('git') && a[0] === 'run') {
 	const outputs = join(runPath, "outputs");
 	assert.deepEqual(fs.readdirSync(outputs).sort(), ["a.md", "b.md"]);
 	const failedState = snapshot();
-	const resumeFirst = new RegExp(`pistick resume ${id}`);
+	const resumeFirst = new RegExp(`pipets resume ${id}`);
 	fail(["continue", id, "do not replace failed follow-up"], resumeFirst);
 	assert.deepEqual(snapshot(), failedState);
 	const failed = JSON.parse(read(cfgPath));
@@ -1943,11 +1941,11 @@ else if (has('config')) {
 }`,
 	);
 
-	const run1 = spawn(join(bin, "pistick"), ["run", "demo", "echo", "task-one"], {
+	const run1 = spawn(join(bin, "pipets"), ["run", "demo", "echo", "task-one"], {
 		env,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
-	const run2 = spawn(join(bin, "pistick"), ["run", "demo", "echo", "task-two"], {
+	const run2 = spawn(join(bin, "pipets"), ["run", "demo", "echo", "task-two"], {
 		env,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -1984,7 +1982,7 @@ else if (has('config')) {
 		assert.match(ok(["runs", "--all"]), new RegExp(`${target}  interrupted`));
 		assert.ok(!Object.hasOwn(JSON.parse(read(join(app, "state/runs", target, "run.json"))), "usage"));
 		assert.equal(read(join(app, "state/runs", target, "workspace/repo/marker.txt")), "task-one\n");
-		assert.equal(spawnSync(join(bin, "pistick"), ["kill", target], { env }).status, 1);
+		assert.equal(spawnSync(join(bin, "pipets"), ["kill", target], { env }).status, 1);
 	} finally {
 		fs.writeFileSync(releaseFile, "go");
 	}
@@ -1994,7 +1992,7 @@ else if (has('config')) {
 });
 
 test("stage-release.sh packages updated runtime files and excludes removed legacy files", (t) => {
-	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-stick-stage-"));
+	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-pets-stage-"));
 	t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 	const repoRoot = join(import.meta.dirname, "..");
 	const r = spawnSync("bash", [join(repoRoot, "scripts/stage-release.sh"), tmp], {
@@ -2016,7 +2014,7 @@ test("stage-release.sh packages updated runtime files and excludes removed legac
 		"share/project-template/compose.yaml",
 		"share/project-template/setup-project",
 		"share/project-template/AGENTS.md",
-		"share/skills/pi-stick/project-create/SKILL.md",
+		"share/skills/pi-pets/project-create/SKILL.md",
 		"README.md",
 		"CHANGELOG.md",
 	]) {
@@ -2034,48 +2032,48 @@ test("stage-release.sh packages updated runtime files and excludes removed legac
 
 test(
 	"packaged CLI uses installed data and its own schema on first launch",
-	{ skip: !process.env.PI_STICK_TEST_BINARY },
+	{ skip: !process.env.PI_PETS_TEST_BINARY },
 	(t) => {
 		const { app, bin, tmp, env, assets, fail } = fixture(t);
 		writeJson(join(app, "settings.json"), { projects_dir: join(assets, "workspaces") });
 		fail(["actions", "--project", "demo"], /Choose a dedicated projects directory/);
-		const result = spawnSync(join(bin, "pistick"), ["create", "action", "demo"], {
-			env: { ...env, PI_STICK_HOME: undefined },
+		const result = spawnSync(join(bin, "pipets"), ["create", "action", "demo"], {
+			env: { ...env, PI_PETS_HOME: undefined },
 			cwd: tmp,
 			encoding: "utf8",
 		});
 		assert.equal(result.status, 0, result.stderr);
-		const dir = join(tmp, "pi-stick/actions/demo");
+		const dir = join(tmp, "pi-pets/actions/demo");
 		const schema = JSON.parse(read(join(dir, "action.json"))).$schema;
 		assert.equal(fs.realpathSync(join(dir, schema)), fs.realpathSync(join(assets, "action.schema.json")));
 	},
 );
 
-test("dev mode isolates data, settings, and image from installed home via auto-dev, --dev, and pistick-dev", (t) => {
+test("dev mode isolates data, settings, and image from installed home via auto-dev, --dev, and pipets-dev", (t) => {
 	const { app, tmp, bin, source, stub, env } = fixture(t);
 	stub("docker", `process.exit(1);`);
 	// Put a production settings.json that must NOT leak into dev mode
 	writeJson(join(app, "settings.json"), { projects_dir: join(tmp, "prod-projects") });
 
-	const devHome = join(tmp, "pi-stick-dev");
+	const devHome = join(tmp, "pi-pets-dev");
 
-	// 1. --dev flag overrides PI_STICK_HOME (e.g. from launcher) and uses ~/pi-stick-dev + pi-stick:dev
-	const flagDoc = spawnSync(join(bin, "pistick"), ["--dev", "doctor"], { env, cwd: tmp, encoding: "utf8" });
+	// 1. --dev flag overrides PI_PETS_HOME (e.g. from launcher) and uses ~/pi-pets-dev + pi-pets:dev
+	const flagDoc = spawnSync(join(bin, "pipets"), ["--dev", "doctor"], { env, cwd: tmp, encoding: "utf8" });
 	assert.match(flagDoc.stdout, /Mode: dev/);
 	assert.match(flagDoc.stdout, new RegExp(`Home: ${devHome}`));
 	assert.match(flagDoc.stdout, new RegExp(`Settings: ${join(devHome, "settings.json")}`));
-	assert.match(flagDoc.stdout, /Image: pi-stick:dev/);
+	assert.match(flagDoc.stdout, /Image: pi-pets:dev/);
 
-	// 2. Uncompiled ./pistick without PI_STICK_HOME auto-enters dev mode, keeping checkout clean
-	if (!process.env.PI_STICK_TEST_BINARY) {
-		const noHomeEnv = { ...env, PI_STICK_HOME: undefined };
-		const autoDoc = spawnSync(join(app, "pistick"), ["doctor"], { env: noHomeEnv, cwd: tmp, encoding: "utf8" });
+	// 2. Uncompiled ./pipets without PI_PETS_HOME auto-enters dev mode, keeping checkout clean
+	if (!process.env.PI_PETS_TEST_BINARY) {
+		const noHomeEnv = { ...env, PI_PETS_HOME: undefined };
+		const autoDoc = spawnSync(join(app, "pipets"), ["doctor"], { env: noHomeEnv, cwd: tmp, encoding: "utf8" });
 		assert.match(autoDoc.stdout, /Mode: dev/);
 		assert.match(autoDoc.stdout, new RegExp(`Home: ${devHome}`));
 		assert.match(autoDoc.stdout, new RegExp(`Assets: ${app}`));
 
-		// 3. ./pistick-dev wrapper forces dev mode even when PI_STICK_HOME is set
-		const wrapCreate = spawnSync(join(app, "pistick-dev"), ["create", "project", "dev-proj", "--repo", source], {
+		// 3. ./pipets-dev wrapper forces dev mode even when PI_PETS_HOME is set
+		const wrapCreate = spawnSync(join(app, "pipets-dev"), ["create", "project", "dev-proj", "--repo", source], {
 			env,
 			cwd: tmp,
 			encoding: "utf8",
@@ -2085,10 +2083,10 @@ test("dev mode isolates data, settings, and image from installed home via auto-d
 		assert.ok(!fs.existsSync(join(tmp, "prod-projects/dev-proj")));
 		assert.ok(!fs.existsSync(join(app, "projects/dev-proj")));
 
-		// 4. PI_STICK_DEV_HOME overrides the dev data folder
+		// 4. PI_PETS_DEV_HOME overrides the dev data folder
 		const customDev = join(tmp, "custom-dev");
-		const customDoc = spawnSync(join(app, "pistick-dev"), ["doctor"], {
-			env: { ...env, PI_STICK_DEV_HOME: customDev },
+		const customDoc = spawnSync(join(app, "pipets-dev"), ["doctor"], {
+			env: { ...env, PI_PETS_DEV_HOME: customDev },
 			cwd: tmp,
 			encoding: "utf8",
 		});
@@ -2097,7 +2095,7 @@ test("dev mode isolates data, settings, and image from installed home via auto-d
 });
 
 test("install-dev.sh prepares dev folder, suggests Pi default model, supports fresh wipe with teardown, and enforces safety guards", (t) => {
-	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-stick-install-dev-"));
+	const tmp = fs.mkdtempSync(join(tmpdir(), "pi-pets-install-dev-"));
 	t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 	const repoRoot = join(import.meta.dirname, "..");
 	const script = join(repoRoot, "scripts/install-dev.sh");
@@ -2118,8 +2116,8 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	const env = {
 		...process.env,
 		HOME: tmp,
-		PI_STICK_HOME: undefined,
-		PI_STICK_DEV_HOME: undefined,
+		PI_PETS_HOME: undefined,
+		PI_PETS_DEV_HOME: undefined,
 		PATH: `${bin}:${process.env.PATH}`,
 	};
 	const runScript = (args: string[], input?: string) =>
@@ -2151,7 +2149,7 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	assert.equal(read(prompt), "keep this");
 
 	// 1. Initial interactive setup: default path, accept Pi suggested model, skip docker build
-	const devDir = join(tmp, "pi-stick-dev");
+	const devDir = join(tmp, "pi-pets-dev");
 	const first = runScript([], "\n\nn\n");
 	assert.equal(first.status, 0, first.stderr);
 	assert.match(first.stderr, /openai-codex\/smart from Pi settings/);
@@ -2159,7 +2157,7 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	assert.ok(fs.existsSync(join(devDir, "actions")));
 	assert.ok(fs.existsSync(join(devDir, "state/runs")));
 	assert.ok(!fs.existsSync(join(devDir, "state/sessions")));
-	assert.ok(fs.existsSync(join(devDir, ".pi-stick-dev")));
+	assert.ok(fs.existsSync(join(devDir, ".pi-pets-dev")));
 	assert.deepEqual(JSON.parse(read(join(devDir, "settings.json"))), { default_model: "openai-codex/smart" });
 	assert.ok(!fs.existsSync(join(tmp, ".local/bin")), "should not install launcher into ~/.local/bin");
 	assert.match(read(dockerLog), /^image inspect [^\n]+\n$/);
@@ -2211,7 +2209,7 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	assert.equal(freshRes.status, 0, freshRes.stderr);
 	assert.ok(!fs.existsSync(join(devDir, "projects/keep-marker")), "old marker should be removed on fresh install");
 	assert.deepEqual(JSON.parse(read(join(devDir, "settings.json"))), { default_model: "openai-codex/smart" });
-	assert.match(read(dockerLog), new RegExp(`compose -p pi-stick-demo-${"a".repeat(12)} -f .* down --volumes`));
+	assert.match(read(dockerLog), new RegExp(`compose -p pi-pets-demo-${"a".repeat(12)} -f .* down --volumes`));
 
 	// 5. Refuses dangerous and unrecognized directories
 	const homeGuard = runScript(["--dir", tmp, "--fresh", "--yes", "--no-build"]);
@@ -2223,6 +2221,6 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	fs.writeFileSync(join(foreignDir, "important.txt"), "do not delete");
 	const foreignGuard = runScript(["--dir", foreignDir, "--fresh", "--yes", "--no-build"]);
 	assert.equal(foreignGuard.status, 1);
-	assert.match(foreignGuard.stderr, /Not a recognized pi-stick dev directory/);
+	assert.match(foreignGuard.stderr, /Not a recognized pi-pets dev directory/);
 	assert.equal(read(join(foreignDir, "important.txt")), "do not delete");
 });

@@ -25,7 +25,7 @@ function stageFixture(
 		| "fail-stage"
 		| "fail-root" = "interrupt-stage",
 ) {
-	const dir = fs.mkdtempSync(join(tmpdir(), "pi-stick-recovery-"));
+	const dir = fs.mkdtempSync(join(tmpdir(), "pi-pets-recovery-"));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 	const stub = join(dir, "model.mjs");
 	fs.writeFileSync(
@@ -99,9 +99,9 @@ function stageFixture(
 			cwd: dir,
 			env: {
 				...process.env,
-				PI_STICK_SESSIONS_DIR: dir,
-				PI_STICK_SCRATCH_DIR: dir,
-				PI_STICK_WORKSPACE_DIR: workspace,
+				PI_PETS_SESSIONS_DIR: dir,
+				PI_PETS_SCRATCH_DIR: dir,
+				PI_PETS_WORKSPACE_DIR: workspace,
 			},
 			timeout: 15000,
 		});
@@ -368,7 +368,7 @@ test("resume reuses an unparked delegate batch, then restores three settled work
 			const h = await open(...args);
 			h.observeCommits({end() {}, advance({changes}) {
 				for (const {type, value} of changes) {
-					if (type === 'task' && value.kind === 'pi-stick.delegate-batch' && !fs.existsSync('unparked')) {
+					if (type === 'task' && value.kind === 'pi-pets.delegate-batch' && !fs.existsSync('unparked')) {
 						fs.writeFileSync('unparked', '');
 						process.kill(process.pid, 'SIGKILL');
 					}
@@ -423,7 +423,7 @@ test("resume reuses an unparked delegate batch, then restores three settled work
 	const storage = await openNodeSqliteStorage(join(dir, `${job.id}.sqlite`));
 	try {
 		const { items: batches } = await storage.scanTasks(
-			{ kind: "pi-stick.delegate-batch" },
+			{ kind: "pi-pets.delegate-batch" },
 			10,
 			undefined,
 			BACKGROUND_CONTEXT,
@@ -592,7 +592,7 @@ test("an unavailable pinned subagent model fails explicitly before any model req
 
 test("resume migrates a Pi 1.7 session without rerunning its completed worker", async (t) => {
 	const { run, dir, job } = stageFixture(t, "none");
-	// Captured at 9050a5e: run stageFixture with this ID, then VACUUM INTO a copy after SIGKILL at B.
+	// Captured at 9050a5e after SIGKILL at B. Only the extension and workflow names were rebranded.
 	const id = "17000000000000000000000000000000";
 	const fixture = fs.readFileSync(new URL("./fixtures/pi-1.7-stage.db.gz", import.meta.url));
 	fs.writeFileSync(join(dir, `${id}.sqlite`), gunzipSync(fixture));

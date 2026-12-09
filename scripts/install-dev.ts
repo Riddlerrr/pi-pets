@@ -10,11 +10,11 @@ import { parseModelSpec } from "../src/system.ts";
 import { composeKey } from "../src/tasks.ts";
 
 const usage = `Usage: ./scripts/install-dev.sh [OPTIONS]
-Prepare an isolated dev directory for running ./pistick-dev from this checkout.
-  --dir PATH     Dev directory (default: $PI_STICK_DEV_HOME or ~/pi-stick-dev)
+Prepare an isolated dev directory for running ./pipets-dev from this checkout.
+  --dir PATH     Dev directory (default: $PI_PETS_DEV_HOME or ~/pi-pets-dev)
   --fresh        Wipe a recognized dev directory after tearing down task stacks
   --model SPEC   Set default_model (provider/modelId, or "" to leave unset)
-  --no-build     Skip building pi-stick:dev and running doctor
+  --no-build     Skip building pi-pets:dev and running doctor
   -y, --yes      Accept defaults non-interactively
   -h, --help     Show this help`;
 
@@ -57,7 +57,7 @@ function suggested(dev: string, pi: string, prod: string) {
 	for (const [file, source] of [
 		[dev, "existing dev settings"],
 		[pi, "Pi settings"],
-		[prod, "pi-stick settings"],
+		[prod, "pi-pets settings"],
 	]) {
 		try {
 			const data = json(file);
@@ -109,15 +109,15 @@ async function main() {
 	if (values.help) return console.log(usage);
 	if (values.model) parseModelSpec(values.model);
 	const home = homedir();
-	const defaultDir = process.env.PI_STICK_DEV_HOME || join(home, "pi-stick-dev");
+	const defaultDir = process.env.PI_PETS_DEV_HOME || join(home, "pi-pets-dev");
 	let path =
-		values.dir ?? (values.yes ? defaultDir : (await ask(`pi-stick dev directory [${defaultDir}]:`)) || defaultDir);
+		values.dir ?? (values.yes ? defaultDir : (await ask(`pi-pets dev directory [${defaultDir}]:`)) || defaultDir);
 	if (path === "~" || path.startsWith("~/")) path = join(home, path.slice(2));
 	if (!isAbsolute(path)) throw Error("Enter an absolute path or ~/path.");
 	path = resolve(path);
 	rejectLink(path);
 	const dir = canonicalPath(path);
-	const prodDir = canonicalPath(process.env.PI_STICK_HOME ?? join(home, "pi-stick"));
+	const prodDir = canonicalPath(process.env.PI_PETS_HOME ?? join(home, "pi-pets"));
 	const contains = (parent: string, child: string) =>
 		parent === "/" || child === parent || child.startsWith(`${parent}/`);
 	if (
@@ -126,8 +126,8 @@ async function main() {
 	)
 		throw Error(`Refusing to use unsafe dev directory path: ${dir}`);
 	const settings = join(dir, "settings.json");
-	const marker = join(dir, ".pi-stick-dev");
-	const files = ["settings.json", ".pi-stick-dev", "SYSTEM.md", "APPEND_SYSTEM.md"];
+	const marker = join(dir, ".pi-pets-dev");
+	const files = ["settings.json", ".pi-pets-dev", "SYSTEM.md", "APPEND_SYSTEM.md"];
 	const known = ["actions", "projects", "state", "skills", ...files];
 	if (stat(dir)) {
 		for (const name of [...known, "state/runs"]) {
@@ -140,10 +140,10 @@ async function main() {
 		const entries = fs.readdirSync(dir);
 		const marked = !!stat(marker);
 		if (!marked && entries.some((entry) => !known.includes(entry)))
-			throw Error(`Not a recognized pi-stick dev directory: ${dir}. Choose a new path.`);
+			throw Error(`Not a recognized pi-pets dev directory: ${dir}. Choose a new path.`);
 		if (values.fresh || (!values.yes && (await confirm(`Wipe ${dir} and reinstall from scratch?`, false)))) {
 			if (entries.length && !marked && !stat(join(dir, "state/runs")))
-				throw Error(`Refusing to wipe ${dir}: missing .pi-stick-dev marker or state/runs directory.`);
+				throw Error(`Refusing to wipe ${dir}: missing .pi-pets-dev marker or state/runs directory.`);
 			teardown(dir);
 			fs.rmSync(dir, { recursive: true });
 			console.log(`Removed existing dev directory: ${dir}`);
@@ -177,24 +177,24 @@ async function main() {
 	fs.closeSync(fs.openSync(marker, "a"));
 	writeJson(settings, data);
 	console.log(`Prepared dev directory: ${dir}\nSettings: ${settings}`);
-	if (dir !== canonicalPath(join(home, "pi-stick-dev")))
-		console.log(`Set PI_STICK_DEV_HOME to ${dir} when running ./pistick-dev.`);
+	if (dir !== canonicalPath(join(home, "pi-pets-dev")))
+		console.log(`Set PI_PETS_DEV_HOME to ${dir} when running ./pipets-dev.`);
 	if (values["no-build"]) return;
-	const cli = join(ASSETS, "pistick-dev");
-	const env = { ...process.env, PI_STICK_DEV_HOME: dir };
+	const cli = join(ASSETS, "pipets-dev");
+	const env = { ...process.env, PI_PETS_DEV_HOME: dir };
 	const status = spawnSync(cli, ["containers", "status"], { env, stdio: "inherit" });
 	if (status.error) throw status.error;
 	if (status.status === 0) return;
-	if (values.yes || (await confirm("Build the pi-stick:dev Docker image and run doctor?", true))) {
+	if (values.yes || (await confirm("Build the pi-pets:dev Docker image and run doctor?", true))) {
 		run([cli, "containers", "build"], { env });
 		run([cli, "doctor"], { env });
-	} else console.log("To build and check later: ./pistick-dev containers build && ./pistick-dev doctor");
+	} else console.log("To build and check later: ./pipets-dev containers build && ./pipets-dev doctor");
 }
 
 try {
 	await main();
 } catch (err) {
-	console.error(`pi-stick dev installer: ${err instanceof Error ? err.message : err}`);
+	console.error(`pi-pets dev installer: ${err instanceof Error ? err.message : err}`);
 	process.exitCode = 1;
 } finally {
 	input?.close();

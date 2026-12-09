@@ -131,7 +131,7 @@ export function validateCompose(folder: string, key: string): ComposeConfig {
 }
 
 export function composeKey(project: string, id: string) {
-	return `pi-stick-${project}-${id.slice(0, 12)}`;
+	return `pi-pets-${project}-${id.slice(0, 12)}`;
 }
 
 export class TaskEnv {

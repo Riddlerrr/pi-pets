@@ -18,7 +18,7 @@ async function verifyRuntime(stage, probe) {
 		file,
 		dockerfile.replace(from[0], `FROM ${from[1]}@${digest}`).replace(npmPin, `ARG NPM_VERSION=${npm}`),
 	);
-	const image = `pi-stick:deps-${randomUUID()}`;
+	const image = `pi-pets:deps-${randomUUID()}`;
 	execFileSync("docker", ["build", "-t", image, stage], { stdio: "inherit" });
 	try {
 		await probe(image);
@@ -32,7 +32,7 @@ const mode = process.argv[2];
 if (mode !== "runtime" && mode !== "dev") throw Error("Expected runtime or dev");
 const runtime = mode === "runtime";
 const files = ["package.json", "package-lock.json"];
-const stage = mkdtempSync(join(tmpdir(), "pi-stick-deps-"));
+const stage = mkdtempSync(join(tmpdir(), "pi-pets-deps-"));
 try {
 	const system = runtime ? await import("../src/system.ts") : undefined;
 	if (system) system.imageFingerprint(stage, process.cwd());
