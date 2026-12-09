@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 — 2026-12-09
+
+- `projects/<name>` can now link to a project directory in a separate trusted configuration repository. Use the link name in CLI commands and keep the application clone in the target’s `repo/`. Symlink rules inside action and skill bundles are unchanged.
+
 ## 0.8.0 — 2026-12-04
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0). Rebuild the agent image with `pistick containers build`. Pi migrates existing SQLite sessions when it opens them; back up sessions before resuming if you need to roll back to Pi 1.7.0.
