@@ -26,13 +26,8 @@ export function isValidName(name: string) {
 const within = (path: string, parent: string) =>
 	path === parent || path.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
 
-export function projectsDir() {
-	const config = userSettings();
-	const path = "projects_dir" in config ? config.projects_dir : join(ROOT, "projects");
-	if (typeof path !== "string" || !(isAbsolute(path) || path.startsWith("~/")))
-		throw Error("projects_dir must be an absolute path (or start with ~/)");
-	const dir = canonicalPath(path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
-	if (
+function reservedProjectPath(dir: string) {
+	return (
 		within(ROOT, dir) ||
 		within(ASSETS, dir) ||
 		(!checkout && within(dir, ASSETS)) ||
@@ -43,7 +38,16 @@ export function projectsDir() {
 			join(ROOT, "skills"),
 			...[".git", "project-template", "skills", "prompts", "runtime"].map((name) => join(ASSETS, name)),
 		].some((p) => within(dir, p))
-	)
+	);
+}
+
+export function projectsDir() {
+	const config = userSettings();
+	const path = "projects_dir" in config ? config.projects_dir : join(ROOT, "projects");
+	if (typeof path !== "string" || !(isAbsolute(path) || path.startsWith("~/")))
+		throw Error("projects_dir must be an absolute path (or start with ~/)");
+	const dir = canonicalPath(path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
+	if (reservedProjectPath(dir))
 		throw Error(
 			"Choose a dedicated projects directory outside pi-stick release assets, state, actions, skills, prompts, runtime, template and Git metadata",
 		);
@@ -56,24 +60,38 @@ export interface ProjectInfo {
 	repo: string;
 }
 
+function projectFolder(dir: string, name: string) {
+	try {
+		const folder = fs.realpathSync.native(join(dir, name));
+		if (!reservedProjectPath(folder) && fs.statSync(folder).isDirectory()) return folder;
+	} catch (err) {
+		const { code } = err as NodeJS.ErrnoException;
+		if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ELOOP") throw err;
+	}
+}
+
 export function listProjects(): ProjectInfo[] {
 	const dir = projectsDir();
 	if (!fs.existsSync(dir)) return [];
 	const items: ProjectInfo[] = [];
-	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-		if (!entry.isDirectory() || !validName.test(entry.name)) continue;
-		const folder = join(dir, entry.name);
-		if (!fs.lstatSync(join(folder, "compose.yaml"), { throwIfNoEntry: false })?.isFile()) continue;
-		items.push({ name: entry.name, folder, repo: join(folder, "repo") });
+	for (const name of fs.readdirSync(dir)) {
+		if (!validName.test(name)) continue;
+		const folder = projectFolder(dir, name);
+		if (!folder || !fs.lstatSync(join(folder, "compose.yaml"), { throwIfNoEntry: false })?.isFile()) continue;
+		items.push({ name, folder, repo: join(folder, "repo") });
 	}
 	return items.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function getProject(name: string): ProjectInfo {
 	if (!validName.test(name)) throw Error("Use a project name with lowercase letters, digits and hyphens");
-	const folder = join(projectsDir(), name);
-	if (!fs.lstatSync(folder, { throwIfNoEntry: false })?.isDirectory())
+	const dir = projectsDir();
+	const folder = projectFolder(dir, name);
+	if (!folder) {
+		if (fs.lstatSync(join(dir, name), { throwIfNoEntry: false })?.isSymbolicLink())
+			throw Error(`Invalid project link ${join(dir, name)}: expected a directory outside reserved paths`);
 		throw Error(`Unknown project ${name}; use pistick create project ${name}`);
+	}
 	if (!fs.lstatSync(join(folder, "compose.yaml"), { throwIfNoEntry: false })?.isFile())
 		throw Error(`Project ${name} is missing compose.yaml`);
 	return { name, folder, repo: join(folder, "repo") };

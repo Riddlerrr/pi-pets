@@ -68,6 +68,15 @@ By default workspaces live under `$PI_STICK_HOME/projects/`. To override, create
 
 Choose a dedicated `projects_dir` outside the operator `skills/` directory and the checkout’s `skills/`, `prompts/`, and `runtime/` directories.
 
+A project name can be a symlink to a directory in a separate, trusted configuration repository. For example, with the default projects directory:
+
+```sh
+mkdir -p ~/pi-stick/projects
+ln -s ~/work/unclass-teachers-config/pistick ~/pi-stick/projects/unclass-teachers-agent
+```
+
+Keep `compose.yaml` and `actions/` in that configuration directory. Clone the application into its `repo/` and add `/pistick/repo/` to the configuration repository’s root `.gitignore`. Use the link name in CLI commands. Only link to a checkout you trust: project hooks can run on the host.
+
 Each project contains `repo/` (your local Git clone), `project.json`, `Dockerfile`, `compose.yaml`, `compose.override.yaml`, `setup-project`, and `AGENTS.md`.
 
 - Edit `compose.yaml`, `Dockerfile`, and `setup-project` so `runner` and any companion services (`web`, `db`, `redis`, etc.) bring up your full local dev environment.

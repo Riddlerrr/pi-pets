@@ -237,6 +237,31 @@ test("task refs resolve locally first, then fetch from the recorded project sour
 	assert.equal(origin(manual), repo);
 });
 
+test("project links use the alias for discovery and the trusted target for actions", (t) => {
+	const { app, tmp, ok, fail } = fixture(t);
+	const projects = join(app, "projects");
+	const folder = join(tmp, "config/pistick");
+	fs.mkdirSync(projects);
+	fs.mkdirSync(folder, { recursive: true });
+	fs.writeFileSync(join(folder, "compose.yaml"), "services: {}");
+	fs.symlinkSync("../../config/pistick", join(projects, "demo"));
+	fs.symlinkSync("absent", join(projects, "broken"));
+	fs.symlinkSync("loop", join(projects, "loop"));
+	const reserved = join(app, "state/fake");
+	fs.mkdirSync(reserved, { recursive: true });
+	fs.copyFileSync(join(folder, "compose.yaml"), join(reserved, "compose.yaml"));
+	fs.symlinkSync(reserved, join(projects, "reserved"));
+	assert.equal(ok(["projects"]), `demo  ${folder}\n`);
+	ok(["create", "action", "review", "--project", "demo"]);
+	assert.ok(fs.existsSync(join(folder, "actions/review/action.json")));
+	assert.match(ok(["actions", "--project", "demo"]), /review\s+project/);
+	for (const name of ["broken", "loop", "reserved"]) fail(["actions", "--project", name], /Invalid project link/);
+	fail(["create", "project", "broken"], /already exists/);
+	fs.renameSync(join(folder, "compose.yaml"), join(folder, "base.yaml"));
+	fs.symlinkSync("base.yaml", join(folder, "compose.yaml"));
+	fail(["actions", "--project", "demo"], /missing compose.yaml/);
+});
+
 test("settings projects_dir validation", (t) => {
 	const { assets, env, source, tmp, ok, fail } = fixture(t);
 	const home = join(tmp, "data");
