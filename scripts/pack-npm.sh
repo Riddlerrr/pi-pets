@@ -12,7 +12,8 @@ node --input-type=module - "$stage" <<'JS'
 import { readFileSync, writeFileSync } from "node:fs";
 const { name, version, engines, type } = JSON.parse(readFileSync("package.json"));
 writeFileSync(process.argv[2] + "/package.json", JSON.stringify({
-  name, version, engines, type, os: ["linux"], bin: { pipets: "pipets.js" },
+  name: `@riddlerrr/${name}`, version, engines, type, os: ["linux"], bin: { pipets: "pipets.js" },
+  publishConfig: { access: "public" },
   description: "Isolated Docker project workspaces and extensible multi-agent tasks",
   repository: "github:Riddlerrr/pi-pets"
 }, null, 2) + "\n");

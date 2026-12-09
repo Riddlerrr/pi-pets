@@ -4,7 +4,7 @@
 
 ## Layout
 
-- `pipets`, `pipets-dev`, `src/` — Host CLI (`pipets` command, `pi-pets` package). Runs directly on Node 24.12+ and bundles with Bun. **Use Node built-ins only** (no npm runtime dependencies). Uncompiled `./pipets` (without `PI_PETS_HOME`), `./pipets-dev`, `--dev`, or `PI_PETS_DEV=1` runs in isolated dev mode (`~/pi-pets-dev`, `~/pi-pets-dev/settings.json`, `pi-pets:dev`, live checkout assets).
+- `pipets`, `pipets-dev`, `src/` — Host CLI (`pipets` command, `@riddlerrr/pi-pets` npm package). Runs directly on Node 24.12+ and bundles with Bun. **Use Node built-ins only** (no npm runtime dependencies). Uncompiled `./pipets` (without `PI_PETS_HOME`), `./pipets-dev`, `--dev`, or `PI_PETS_DEV=1` runs in isolated dev mode (`~/pi-pets-dev`, `~/pi-pets-dev/settings.json`, `pi-pets:dev`, live checkout assets).
   - `src/cli.ts`, `src/main.ts` — Thin executable wrapper and CLI dispatcher.
   - `src/platform.ts` — Paths, settings, `flock` helpers, process helpers.
   - `src/workspace.ts` — Local Docker project workspaces (`create project`, discovery).

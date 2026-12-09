@@ -33,7 +33,7 @@ Requires Linux, Git, util-linux `flock`, Docker with Compose/Buildx, and Pi (`pi
 ### npm (Node.js 24.12+)
 
 ```sh
-npm install -g pi-pets
+npm install -g @riddlerrr/pi-pets
 pipets containers build
 pipets doctor
 ```
