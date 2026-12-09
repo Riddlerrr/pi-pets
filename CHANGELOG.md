@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-09
 
 - The package and repository are now `pi-pets`; the CLI is `pipets`. This is a fresh installation, not an update to pi-stick. Existing installations and runs stay under the old CLI.
 - The new default homes are `~/pi-pets` and `~/pi-pets-dev`. Use `PI_PETS_*` for configuration and hooks. Docker resources and the shipped host skill use the new name.
