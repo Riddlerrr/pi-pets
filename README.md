@@ -22,10 +22,12 @@ Before running an action, configure your model credentials in Pi. Antigravity us
 
 ## What can you set up?
 
-These are examples, not built-in actions:
+You define your own actions. Here are four examples to try:
 
 - **Review a PR your team’s way.** Give your action a GitHub PR link. Get findings with file and line references, based on your team’s checklist and tests.
 - **Fix a GitHub issue.** Give your action an issue link. One subagent reproduces the bug while another traces the cause. The lead agent writes a fix and regression test; a reviewer subagent checks the patch. Inspect it with `pipets diff RUN_ID`.
+- **Fix a failing CI check.** Give your action a link to the failed run. It reads the logs, reproduces the failure in Docker, and reruns the check after applying a fix. You get the patch and test output to review.
+- **Deploy a release to staging.** Give your action a release tag. It runs your tests, triggers your deployment pipeline if they pass, and checks that the staging app is healthy.
 
 ## Set up a project
 
