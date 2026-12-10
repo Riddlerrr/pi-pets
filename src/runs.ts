@@ -528,22 +528,23 @@ export async function follow(id: string) {
 		}
 	}
 	try {
+		let exitCode: 0 | 1 | undefined;
 		for (;;) {
 			await drain();
-			const { exitCode } = readState(dir);
-			if (exitCode !== undefined) {
-				await drain();
-				return exitCode;
-			}
 			const fd = fs.openSync(lockPath, "a");
 			try {
-				if (tryLock(fd) && readState(dir).exitCode === undefined)
-					throw Error("Worker interrupted; inspect worker.log or resume this run");
+				if (tryLock(fd, true)) {
+					exitCode = readState(dir).exitCode;
+					if (exitCode === undefined) throw Error("Worker interrupted; inspect worker.log or resume this run");
+					break;
+				}
 			} finally {
 				fs.closeSync(fd);
 			}
 			await sleep(500);
 		}
+		await drain();
+		return exitCode;
 	} finally {
 		fs.closeSync(file);
 	}

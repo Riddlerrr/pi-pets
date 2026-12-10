@@ -671,6 +671,25 @@ test("per-run locks allow concurrent runs, follow, diff, and selective cleanup",
 	fail(["follow", idA], /Worker interrupted/);
 });
 
+test("follow waits for the worker lock even after the exit code is saved", (t) => {
+	const { app, ok, stub } = fixture(t);
+	const id = runId();
+	const dir = join(app, "state/runs", id);
+	fs.mkdirSync(dir, { recursive: true });
+	writeJson(join(dir, "run.json"), { version: 2, project: "demo", turn: 1, mode: "run", phase: "stop", exitCode: 0 });
+	const progress = join(dir, "progress");
+	fs.writeFileSync(progress, "");
+	// Model a worker that still holds its lock on the first probe and releases it before the second.
+	stub(
+		"flock",
+		`const fs = require('node:fs');
+		const progress = ${JSON.stringify(progress)};
+		if (!fs.statSync(progress).size) { fs.appendFileSync(progress, 'busy\\n'); process.exit(75); }
+		fs.appendFileSync(progress, 'released\\n');`,
+	);
+	assert.equal(ok(["follow", id]), "busy\nreleased\n");
+});
+
 test("run prefixes must identify one real run directory", (t) => {
 	const { app, fail } = fixture(t);
 	const runs = join(app, "state/runs");
