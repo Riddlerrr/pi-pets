@@ -182,7 +182,7 @@ async function main() {
 	if (values["no-build"]) return;
 	const cli = join(ASSETS, "pipets-dev");
 	const env = { ...process.env, PI_PETS_DEV_HOME: dir };
-	const status = spawnSync(cli, ["containers", "status"], { env, stdio: "inherit" });
+	const status = spawnSync(cli, ["containers", "status"], { env, stdio: ["ignore", "inherit", "ignore"] });
 	if (status.error) throw status.error;
 	if (status.status === 0) return;
 	if (values.yes || (await confirm("Build the pi-pets:dev Docker image and run doctor?", true))) {

@@ -32,7 +32,7 @@ install_with() { printf '%b' "$1" | "$tmp/install.sh" > "$tmp/log" 2>&1; }
 if [[ ${PI_PETS_TEST_BINARY:-} == */pipets ]]; then
   cp "$PI_PETS_TEST_BINARY" "$tmp/pi-pets/pipets"
 else
-  printf '#!/bin/sh\ncase "$*" in version) echo %s;; *) exit 1;; esac\n' "$version" > "$tmp/pi-pets/pipets"
+  printf '#!/bin/sh\ncase "$*" in version) echo %s;; "containers status") echo "Cannot inspect pi-pets:current" >&2; exit 1;; *) exit 1;; esac\n' "$version" > "$tmp/pi-pets/pipets"
 fi
 chmod +x "$tmp/pi-pets/pipets"
 pack
@@ -57,6 +57,8 @@ done
   grep -qxF 'old settings' "$PI_STICK_HOME/settings.json"
 )
 install_with "$app\nn\n"
+if grep -Eq 'Cannot inspect|Docker failed: image' "$tmp/log"; then exit 1; fi
+grep -F 'Build the pi-pets agent Docker image' "$tmp/log"
 test "$(readlink "$app/current")" = "releases/$version"
 test "$("$cli" version)" = "$version"
 cmp prompts/SYSTEM.md "$app/current/share/prompts/SYSTEM.md"

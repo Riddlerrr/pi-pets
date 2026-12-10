@@ -2104,7 +2104,7 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	const dockerLog = join(tmp, "docker.log");
 	fs.writeFileSync(
 		join(bin, "docker"),
-		`#!/usr/bin/env node\nconst fs = require('node:fs');\nfs.appendFileSync(${JSON.stringify(dockerLog)}, process.argv.slice(2).join(' ') + '\\n');\nif (process.argv[2] === 'info') process.exit(1);\n`,
+		`#!/usr/bin/env node\nconst fs = require('node:fs');\nfs.appendFileSync(${JSON.stringify(dockerLog)}, process.argv.slice(2).join(' ') + '\\n');\nif (['image', 'info'].includes(process.argv[2])) process.exit(1);\n`,
 		{ mode: 0o700 },
 	);
 
@@ -2152,6 +2152,7 @@ test("install-dev.sh prepares dev folder, suggests Pi default model, supports fr
 	const devDir = join(tmp, "pi-pets-dev");
 	const first = runScript([], "\n\nn\n");
 	assert.equal(first.status, 0, first.stderr);
+	assert.doesNotMatch(first.stderr, /Cannot inspect/);
 	assert.match(first.stderr, /openai-codex\/smart from Pi settings/);
 	assert.ok(fs.existsSync(join(devDir, "projects")));
 	assert.ok(fs.existsSync(join(devDir, "actions")));

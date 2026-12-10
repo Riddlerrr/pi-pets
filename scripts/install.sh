@@ -50,7 +50,7 @@ ln -s -- "releases/$version" "$app/current"
 ( set -o noclobber; printf '#!/usr/bin/env bash\nexport PI_PETS_HOME=%q\nexec "$PI_PETS_HOME/current/pipets" "$@"\n' "$app" > "$launcher" )
 chmod 755 "$launcher"
 printf 'Installed %s. Add %s to PATH if needed.\n' "$launcher" "$bin"
-if "$launcher" containers status; then exit 0; fi
+if "$launcher" containers status 2>/dev/null; then exit 0; fi
 while true; do
   printf 'Build the pi-pets agent Docker image and run pipets doctor? [Y/n] ' >&2
   IFS= read -r answer || die 'No input received. Image not built.'
