@@ -1,4 +1,4 @@
-# pi-pets: When everything goes wrong, you know who to blame ;)
+# pi-pets: That's what you'll say when things don't go as planned ;)
 
 Run custom AI workflows on a copy of your repo.
 
