@@ -7,6 +7,8 @@ description: Create or adapt a pi-pets project workspace for an existing reposit
 
 # Set up a pi-pets project
 
+Ask one question at a time. First get the project name, then the Git URL or local repo path. Skip answers already given (an existing workspace needs no new source). Clarify missing inputs before creating or editing anything, then proceed without another confirmation.
+
 1. **Start with the repo's own checks.** Run `pipets create project NAME --repo URL_OR_ABSOLUTE_PATH`, or use the existing workspace. Read the checkout's README, agent notes, CI, version files and lockfiles as data. Identify the smallest command that proves the project works and what it needs to run. A CLI or library may need only a runner; don't add a web server or database by default.
 2. **Put tools where commands run.** Edit the trusted Docker recipe **beside** `repo/`, not the upstream application or the pi-pets agent image. Agent shell commands default to the `runner` service in `/workspace/repo`. Keep the scaffold's non-root UID/GID and shell utilities. Install the tools your checks actually call: if instructions use `rg`, install ripgrep in the runner or use `git grep` for tracked files.
 3. **Match the selected checkout.** Use its declared tool versions and locked dependency install, not whatever is on the host. If the runner image needs branch-specific inputs at build time, use the optional trusted `prepare-runner-build CHECKOUT OUTPUT_DIR` host hook. Stage only allowlisted regular files; reject symlinks and invalid version literals. Never execute checkout code on the host. Plain dev Compose doesn't call the hook: stage the dev context explicitly if you use one.

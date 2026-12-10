@@ -1,6 +1,6 @@
 ---
 name: pi-pets
-description: Use the pipets CLI to run actions in isolated workspaces, inspect results, or find project setup instructions.
+description: Use the pipets CLI to run actions in isolated workspaces, inspect results, or set up projects and actions.
 ---
 
 # pi-pets
@@ -13,4 +13,4 @@ Run `pipets` on the host:
 
 This skill is for the host. To give a containerized action agent a skill, commit `.pi/skills/<name>/SKILL.md` or `.agents/skills/<name>/SKILL.md` in the project repo. Discovery is on by default; set `"repoSkills": false` in the trusted `action.json` for external PR review. Operator-owned bundles can go under `skills/` in the action directory, project folder (outside `repo/`), or pi-pets home. Use `requiredSkills` on an action agent to include selected bodies without relying on model discovery. `pipets show RUN_ID` explains pinned winners and skipped skills. Start a new run after editing a skill.
 
-For other commands, use `pipets --help`. To create or configure a workspace, read [project-create](project-create/SKILL.md).
+To set up a project, follow [project-create](project-create/SKILL.md). To add an action, follow [action-create](action-create/SKILL.md). For other commands, use `pipets --help`.
