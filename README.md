@@ -1,14 +1,19 @@
-# pi-pets
+# pi-pets: When everything goes wrong, you know who to blame ;)
 
-Run custom AI workflows on a copy of your repo. Each run gets its own Docker environment for your app and its services, so agents can test changes without touching your working tree or your local development database.
+Run custom AI workflows on a copy of your repo.
+
+Your coding agent can also delegate work through the `pipets` CLI, then read the report or inspect the diff.
+
+Each run gets its own Docker environment for your app and its services, so agents can test changes without touching your working tree or your local development database.
+
+pi-pets uses [Pi Durable](https://www.npmjs.com/package/@earendil-works/pi-durable) to save agent sessions, so you can resume an interrupted run or follow up on a finished one.
 
 ## Install
 
 On Linux (x86-64 or ARM64), use the Bash installer. You’ll need Git, curl, `flock`, and Docker with Compose and Buildx.
 
 ```sh
-curl -fsSLo install-pi-pets.sh https://raw.githubusercontent.com/Riddlerrr/pi-pets/main/scripts/install.sh
-bash install-pi-pets.sh
+curl -fsSLo install-pi-pets.sh https://raw.githubusercontent.com/Riddlerrr/pi-pets/main/scripts/install.sh && bash install-pi-pets.sh
 ```
 
 Accept the image build, then check with `pipets doctor`. Update later with `pipets update`.
@@ -26,13 +31,23 @@ These are examples, not built-in actions:
 
 A **project** is your repo and the Docker setup it needs. Paste this into your coding agent on the host:
 
-> Set up a pi-pets project using https://github.com/Riddlerrr/pi-pets/blob/main/skills/pi-pets/project-create/SKILL.md. Ask for the project name first, then the repo URL or local path. Once you have what you need, set it up and run one real check.
+```text
+Set up a pi-pets project using this skill:
+https://github.com/Riddlerrr/pi-pets/blob/main/skills/pi-pets/project-create/SKILL.md
+Ask for the project name first, then the repo URL or local path.
+Once you have what you need, set it up and run one real check.
+```
 
 ## Add an action
 
 An **action** is a job you want agents to repeat. Give your host agent this prompt:
 
-> Create a pi-pets action using https://github.com/Riddlerrr/pi-pets/blob/main/skills/pi-pets/action-create/SKILL.md. Ask for the action name first, then the project and workflow. Once you have what you need, create it and show me how to run it.
+```text
+Create a pi-pets action using this skill:
+https://github.com/Riddlerrr/pi-pets/blob/main/skills/pi-pets/action-create/SKILL.md
+Ask for the action name first, then the project and workflow.
+Once you have what you need, create it and show me how to run it.
+```
 
 ## Uninstall
 
@@ -40,10 +55,18 @@ Pick **one** prompt for your host agent:
 
 **Keep my work**
 
-> Remove only the `pipets` CLI for my install method. Stop if a run is active. Keep my projects, actions, settings, history, Docker resources, and source repos.
+```text
+Remove only the pipets CLI for my install method. Stop if a run is active.
+Keep my projects, actions, settings, history, Docker resources, and source repos.
+```
 
 **Remove my setup too**
 
-> Remove the CLI and all projects, actions, settings, history, and Docker resources owned by this pi-pets install. Stop if a run is active. Flag unsaved work, list the exact deletion targets, and wait for confirmation. Preserve original repos, symlink targets, Pi credentials, and unrelated Docker resources.
+```text
+Remove the CLI and all projects, actions, settings, history, and Docker resources
+owned by this pi-pets install. Stop if a run is active.
+Flag unsaved work, list the exact deletion targets, and wait for confirmation.
+Preserve original repos, symlink targets, Pi credentials, and unrelated Docker resources.
+```
 
 [Reference: npm install, configuration, commands, and development](https://github.com/Riddlerrr/pi-pets/blob/main/docs/reference.md)
