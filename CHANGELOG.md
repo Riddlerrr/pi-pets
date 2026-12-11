@@ -4,6 +4,8 @@
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.9.0](https://github.com/earendil-works/pi/releases/tag/v1.9.0). Codemode agents can look up their enabled tools with `api()`; Durable no longer resends unchanged prompt sections or tool declarations just because their order changed. Rebuild the agent image with `pipets containers build`.
 
+- `pipets follow` shows when model and context-compaction retries are due and, when known, the full backoff duration. The UTC deadline remains useful when reading earlier progress.
+
 ## 1.0.0 — 2026-12-09
 
 - The repository is now `pi-pets`, the npm package is `@riddlerrr/pi-pets`, and the CLI is `pipets`. This is a fresh installation, not an update to pi-stick. Existing installations and runs stay under the old CLI.

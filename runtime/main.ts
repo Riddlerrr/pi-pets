@@ -315,13 +315,20 @@ function safeReason(reason: string) {
 
 async function waitForAnswer(sub: Submission, id: ConversationId, label: string, context: Context) {
 	let previous: LiveState | undefined;
+	type Retry = { from: number; at: number };
+	const reportRetry = (kind: string, retry?: Retry, prior?: Retry) => {
+		if (!retry || (retry.from === prior?.from && retry.at === prior.at)) return;
+		const remaining = Math.max(0, Math.ceil((retry.at - Date.now()) / 1000));
+		// Migrated retries have from === at: their original backoff duration is unknown.
+		const duration = retry.from < retry.at ? `${Math.ceil((retry.at - retry.from) / 1000)}s backoff; ` : "";
+		emitProgress(`${kind} retry in ${remaining}s (${duration}due ${new Date(retry.at).toISOString()})`, label);
+	};
 	const progress = (live: LiveState) => {
-		const retry = live.generation?.retry;
-		if (retry && retry.at !== previous?.generation?.retry?.at)
-			emitProgress(`Model retry in ${Math.max(0, Math.ceil((retry.at - Date.now()) / 1000))}s`, label);
+		reportRetry("Model", live.generation?.retry, previous?.generation?.retry);
 		for (const task of live.compactions ?? []) {
-			if (!previous?.compactions?.some((prior) => prior.taskId === task.taskId))
-				emitProgress("Compacting context", label);
+			const prior = previous?.compactions?.find((p) => p.taskId === task.taskId);
+			if (!prior) emitProgress("Compacting context", label);
+			reportRetry("Compaction", task.retry, prior?.retry);
 		}
 		previous = live;
 	};

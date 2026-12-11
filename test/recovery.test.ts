@@ -723,9 +723,13 @@ test("follow reports retry and compaction transitions once per conversation with
 		Harness.open = async (...args) => {
 			const h = await open(...args);
 			h.observeDoc = async (_doc, _id, observer) => {
-				const live = {generation:{attempt:1, retry:{at: Date.now()+5000, error:'private-fixture'}}, compactions:[{taskId:2}]};
-				for (let i=0;i<2;i++) observer.advance({kind:'value', value:live});
-				return {value: {}, detach() {}};
+				const at = Date.now()+5000;
+				const retry = {from:at-30000, at, error:'private-fixture'};
+				const live = {generation:{attempt:1, retry}, compactions:[{taskId:2}]};
+				observer.advance({kind:'value', value:live});
+				const next = {...live, compactions:[{taskId:2, retry}, {taskId:3, retry:{...retry, from:0, at:0}}]};
+				for (let i=0;i<2;i++) observer.advance({kind:'value', value:next});
+				return {value: live, detach() {}};
 			};
 			return h;
 		};`,
@@ -738,8 +742,12 @@ test("follow reports retry and compaction transitions once per conversation with
 		.map((line) => JSON.parse(line));
 	for (const agent of ["agent:worker", "orchestrator"]) {
 		const lines = events.filter((e) => e.agent === agent).map((e) => e.message);
-		assert.equal(lines.filter((line) => line.startsWith("Model retry in")).length, 1);
-		assert.equal(lines.filter((line) => line === "Compacting context").length, 1);
+		const retries = lines.filter((line) => line.includes(" retry in "));
+		assert.equal(retries.length, 3);
+		assert.match(retries[0], /^Model retry in [0-5]s \(30s backoff; due .*Z\)$/);
+		assert.match(retries[1], /^Compaction retry in [0-5]s \(30s backoff; due .*Z\)$/);
+		assert.equal(retries[2], "Compaction retry in 0s (due 1970-01-01T00:00:00.000Z)");
+		assert.equal(lines.filter((line) => line === "Compacting context").length, 2);
 	}
 	assert.doesNotMatch(result.stdout + result.stderr, /private-fixture/);
 });
