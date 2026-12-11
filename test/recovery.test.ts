@@ -299,6 +299,7 @@ test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents
 		if (tools.some(t => t.function.name === direct) === worker) throw Error('Wrong MCP tool access');
 		const results = messages.filter(m => m.role === 'tool').map(m => m.content);
 		const next = worker ? [['codemode',{code:'try { await tools.mcp__docs__lookup({key:"forbidden"}); return "allowed" } catch { return "denied" }'}]] : [[direct,{key:'direct'}],['codemode',{code:'return await tools.mcp__docs__lookup({key:"nested"})'}]];
+		next.unshift(['codemode', {code:'return await api({namespace:"mcp__docs"})'}]);
 		const call = next[results.length];
 		const delta = call ? {role:'assistant',tool_calls:[{index:0,id:'call'+results.length,type:'function',function:{name:call[0],arguments:JSON.stringify(call[1])}}]} : {role:'assistant',content:results.join(' ')};
 		return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:call?'tool_calls':'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
@@ -308,8 +309,9 @@ test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents
 	assert.equal(result.status, 0, result.stdout + result.stderr);
 	assert.deepEqual(calls, ["direct", "nested"]);
 	const { report, outputs } = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data;
-	assert.match(report, /found-direct.*found-nested/s);
-	assert.match(outputs.sibling, /denied/);
+	assert.match(report, /mcp__docs__lookup.*found-direct.*found-nested/s);
+	assert.doesNotMatch(outputs.sibling, /mcp__docs__lookup/);
+	assert.match(outputs.sibling, /no namespace.*denied/s);
 });
 
 test("delegate rejects a repeated agent before dispatch, even with different prompts", async (t) => {

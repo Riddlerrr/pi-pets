@@ -255,7 +255,7 @@ Place an optional `mcp.json` next to the project's `compose.yaml` (not inside `r
 }
 ```
 
-With a server that exports `search`, an enabled agent can call `mcp__docs__search` directly or via Codemode. Use a Compose service name, not `localhost` (which means the agent container). Only Streamable HTTP tools are supported; no stdio commands, OAuth sign-in, or host Pi config are loaded.
+With a server that exports `search`, an enabled agent can call `mcp__docs__search` directly. If it also has Codemode, `return await api("mcp__docs")` shows that namespace’s tools and `return await api("mcp__docs__search")` shows the call signature. Discovery does not grant access. Use a Compose service name, not `localhost` (which means the agent container). Only Streamable HTTP tools are supported; no stdio commands, OAuth sign-in, or host Pi config are loaded.
 
 - **One run:** `pipets run my-app my-action --mcp-config ./other-mcp.json "Search the docs"` replaces the project list, rather than merging it. Use `{"mcpServers":{}}` for none. `resume` and `continue` keep the pinned URLs and credential names but reconnect to the servers. If discovery fails, the run fails rather than silently proceeding without those tools.
 - **Access:** Read-write agents get `mcp` in their default tools. Read-only agents and agents with explicit `tools` lists need `"mcp"` in the list. This grants **all tools on the configured servers**, including remote writes; grant only servers and accounts you trust. When no agent has access, no connections are opened.
