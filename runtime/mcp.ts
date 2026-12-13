@@ -12,9 +12,8 @@ import { type McpConnection, RunFailure } from "./protocol.ts";
 
 export async function connectMcp(servers: Record<string, McpConnection> = {}) {
 	const clients: McpClient[] = [];
-	const extensions: Extension[] = [];
 	const close = () => Promise.allSettled(clients.map((client) => client.close()));
-	for (const [server, { url, token }] of Object.entries(servers)) {
+	async function discover(server: string, { url, token }: McpConnection): Promise<Extension> {
 		const client = new McpClient({
 			name: "pi-pets",
 			version: "1",
@@ -57,15 +56,22 @@ export async function connectMcp(servers: Record<string, McpConnection> = {}) {
 			});
 			if (new Set(tools.map((t) => t.name)).size !== tools.length) throw Error("Duplicate MCP tool names");
 			const name = mcpNamespace(server);
-			extensions.push(
-				defineExtension({ name, namespace: { name, description: `Tools from MCP server '${server}'.` }, tools }),
-			);
+			return defineExtension({
+				name,
+				namespace: { name, description: `Tools from MCP server '${server}'.` },
+				tools,
+			});
 		} catch {
-			await close();
 			throw new RunFailure(
 				`Could not initialize tools from MCP server '${server}'; check its endpoint, credential and availability from the agent container`,
 			);
 		}
 	}
-	return { extensions, close };
+	try {
+		const extensions = await Promise.all(Object.entries(servers).map(([name, config]) => discover(name, config)));
+		return { extensions, close };
+	} catch (error) {
+		await close();
+		throw error;
+	}
 }

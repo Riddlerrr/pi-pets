@@ -3,7 +3,27 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { connectMcp } from "../runtime/mcp.ts";
 import { loadMcpConfig, mcpConnections } from "../src/mcp.ts";
+
+test("MCP discovery overlaps connections but preserves configured order", { timeout: 5000 }, async (t) => {
+	const second = Promise.withResolvers<void>();
+	t.mock.method(globalThis, "fetch", async (input: URL, init: RequestInit) => {
+		const { id } = JSON.parse(String(init.body));
+		if (id === undefined) return new Response(null, { status: 202 });
+		const name = new URL(input).hostname;
+		if (name === "first") await second.promise;
+		else second.resolve();
+		const result = { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name, version: "1" } };
+		return Response.json({ jsonrpc: "2.0", id, result });
+	});
+	const mcp = await connectMcp({ first: { url: "http://first/" }, second: { url: "http://second/" } });
+	t.after(() => mcp.close());
+	assert.deepEqual(
+		mcp.extensions.map((e) => e.name),
+		["mcp__first", "mcp__second"],
+	);
+});
 
 test("MCP defaults come only from the trusted project file and cannot contain commands or secrets", (t) => {
 	const project = fs.mkdtempSync(join(tmpdir(), "pi-pets-mcp-"));
