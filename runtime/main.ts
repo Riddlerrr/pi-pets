@@ -355,14 +355,23 @@ async function waitForAnswer(sub: Submission, id: ConversationId, label: string,
 
 const reportPrompt = "Write the final report now, using the work already done.";
 
+function needsDirectMcp(spec: AgentRuntimeSpec) {
+	return spec.tools.includes("mcp") && !spec.tools.includes("codemode");
+}
+
 async function answerText(
 	conv: Conversation,
+	spec: AgentRuntimeSpec,
 	label: string,
 	context: Context,
 	key: string,
 	prompt: string,
 	requireReport = false,
 ): Promise<string | RunFailure> {
+	if (needsDirectMcp(spec)) {
+		const failure = await mcp.ready;
+		if (failure) return failure;
+	}
 	for (const request of requireReport ? [key, `${key}:report`] : [key]) {
 		if (request !== key) emitProgress("Empty report; requesting final text", label);
 		const draft = recoverRequest(conv.id, label, request, request === key ? prompt : reportPrompt);
@@ -396,8 +405,7 @@ async function runSubagent(
 	if (!conv) throw Error(`Missing subagent conversation: ${id}`);
 	const label = `agent:${spec.name}`;
 	emitProgress("started", label);
-	if (spec.tools.includes("mcp") && !spec.tools.includes("codemode")) await mcp.ready;
-	const text = await answerText(conv, label, context, "work", prompt, requireReport);
+	const text = await answerText(conv, spec, label, context, "work", prompt, requireReport);
 	if (text instanceof RunFailure) {
 		emitProgress(text.message, label);
 		return { agent: spec.name, ok: false, output: text.message };
@@ -624,7 +632,7 @@ const mainExtension = defineExtension({
 	tools: [...toolMap.values()],
 });
 registry.install(mainExtension);
-const mcp = connectMcp(registry, job.mcpServers);
+const mcp = connectMcp(registry, job.mcpServers, emitProgress);
 
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
 const codemodeExtension = createCodemodeExtension({ sandbox, models: false });
@@ -729,9 +737,8 @@ try {
 	} else {
 		let result: string | RunFailure;
 		try {
-			// A recovered direct call needs its exact tool registered before scheduling.
-			if (recovering) await mcp.ready;
-			[result] = await Promise.all([runAction(), mcp.ready]);
+			if (recovering) await checkRecoveredMcp();
+			result = await runAction();
 		} catch (err) {
 			if (err instanceof RunFailure) result = err;
 			else {
@@ -759,9 +766,10 @@ try {
 } finally {
 	process.stdin.off("end", hostDisconnected);
 	rl.close();
+	const closingMcp = mcp.close();
 	await sandbox.close();
 	await h.close(BACKGROUND_CONTEXT);
-	await mcp.close();
+	await closingMcp;
 	protocol.signal.throwIfAborted();
 }
 
@@ -780,6 +788,17 @@ function unexpectedActionDiagnostic(err: unknown): string {
 		// A custom stack getter can throw.
 	}
 	return summary;
+}
+
+async function checkRecoveredMcp() {
+	// Scheduling any conversation also resumes other unfinished submissions.
+	const failure = await mcp.ready;
+	if (!failure) return;
+	for (const { conversationId } of (await h.inspect(ctx)).submissions) {
+		const agent = await getAgentCtx(conversationId, h, ctx);
+		const spec = conversationId === ROOT_CONVERSATION_ID ? job.orchestrator : activeSubagents[agent.name];
+		if (!spec || needsDirectMcp(spec)) throw failure;
+	}
 }
 
 async function runAction(): Promise<string> {
@@ -828,7 +847,6 @@ async function runAction(): Promise<string> {
 
 	if (!spec) throw new RunFailure("Missing orchestrator");
 	fs.mkdirSync(rootAgentCtx.scratchDir, { recursive: true });
-	if (spec.tools.includes("mcp") && !spec.tools.includes("codemode")) await mcp.ready;
 	const { extensions, tools } = selectToolsAndExtensions(spec);
 	const root = await h.root(ctx, {
 		agent: {
@@ -855,7 +873,7 @@ async function runAction(): Promise<string> {
 	}
 	let report: string | RunFailure;
 	try {
-		report = await answerText(root, "orchestrator", ctx, turnKey, finalPrompt, true);
+		report = await answerText(root, spec, "orchestrator", ctx, turnKey, finalPrompt, true);
 	} finally {
 		await checkCleanliness(baseline, "orchestrator");
 	}

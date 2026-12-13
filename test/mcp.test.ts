@@ -19,7 +19,11 @@ test("MCP discovery overlaps connections but preserves configured order", { time
 		return Response.json({ jsonrpc: "2.0", id, result });
 	});
 	const registry = createRegistry();
-	const mcp = connectMcp(registry, { first: { url: "http://first/" }, second: { url: "http://second/" } });
+	const mcp = connectMcp(
+		registry,
+		{ first: { url: "http://first/" }, second: { url: "http://second/" } },
+		assert.fail,
+	);
 	t.after(() => mcp.close());
 	assert.ok(mcp.extensions.every((e) => e.namespace?.pending));
 	await mcp.ready;
@@ -29,6 +33,20 @@ test("MCP discovery overlaps connections but preserves configured order", { time
 		installed.map((e) => e.name),
 		["mcp__first", "mcp__second"],
 	);
+});
+
+test("closing an unused pending MCP server does not report a discovery failure", async (t) => {
+	const started = Promise.withResolvers<void>();
+	t.mock.method(globalThis, "fetch", (_input: URL, init: RequestInit) => {
+		started.resolve();
+		return new Promise((_resolve, reject) => {
+			init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true });
+		});
+	});
+	const mcp = connectMcp(createRegistry(), { slow: { url: "http://slow/" } }, assert.fail);
+	await started.promise;
+	await mcp.close();
+	assert.equal(await mcp.ready, undefined);
 });
 
 test("MCP defaults come only from the trusted project file and cannot contain commands or secrets", (t) => {

@@ -269,7 +269,8 @@ test("Codemode can call a pending MCP namespace without widening any agent's too
 				serverInfo: { name: "docs", version: "1" },
 			};
 		else if (method === "tools/list") {
-			if (req.url === "/slow") await release.promise;
+			if (req.url !== "/mcp") await release.promise;
+			if (req.url === "/offline") return res.writeHead(503).end("private-fixture");
 			result = {
 				tools: [
 					{
@@ -310,7 +311,7 @@ test("Codemode can call a pending MCP namespace without widening any agent's too
 			['codemode',{code:'return await api({namespace:"mcp__slow"})'}],
 			['codemode',{code:'try { await tools.mcp__slow__lookup({key:"forbidden"}); return "allowed" } catch { return "denied" }'}],
 		] : [
-			['codemode',{code:'return await Promise.all([tools.mcp__slow__lookup({key:"nested"}), tools.mcp__docs__lookup({key:"release"})])'}],
+			['codemode',{code:'return await Promise.all([tools.mcp__slow__lookup({key:"nested"}), tools.mcp__docs__lookup({key:"release"}), tools.mcp__offline__lookup({key:"missing"}).catch(e => e.message)])'}],
 			['codemode',{code:'return await api({namespace:"mcp__slow"})'}],
 			[direct,{key:'direct'}],
 		];
@@ -319,12 +320,20 @@ test("Codemode can call a pending MCP namespace without widening any agent's too
 		return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:call?'tool_calls':'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
 	};`,
 	);
-	const payload = { ...job, mcpServers: { slow: { url: `${url}/slow` }, docs: { url: `${url}/mcp` } } };
+	const payload = {
+		...job,
+		mcpServers: { slow: { url: `${url}/slow` }, docs: { url: `${url}/mcp` }, offline: { url: `${url}/offline` } },
+	};
 	const result = await run(payload);
 	assert.equal(result.status, 0, result.stdout + result.stderr);
 	assert.deepEqual(calls, ["/mcp:release", "/slow:nested", "/slow:direct"]);
 	const { report, outputs } = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data;
-	assert.match(report, /found-nested.*found-release.*mcp__slow__lookup.*found-direct/s);
+	assert.match(result.stdout, /Warning: MCP server 'offline' unavailable/);
+	assert.doesNotMatch(result.stdout + result.stderr, /private-fixture/);
+	assert.match(
+		report,
+		/found-nested.*found-release.*mcp__offline__lookup.*not available.*mcp__slow__lookup.*found-direct/s,
+	);
 	assert.doesNotMatch(outputs.sibling, /mcp__slow__lookup/);
 	assert.match(outputs.sibling, /no namespace.*denied/s);
 
@@ -333,9 +342,10 @@ test("Codemode can call a pending MCP namespace without widening any agent's too
 	assert.deepEqual(calls, ["/mcp:release", "/slow:nested", "/slow:direct"]);
 });
 
-test("a failed pending namespace fails the run; direct-only MCP waits before inference", async (t) => {
+test("a failed server only blocks agents that need direct MCP before inference", async (t) => {
 	const { job, run, stub, dir } = stageFixture(t);
 	job.stages = [];
+	job.agents.worker.tools = ["mcp"]; // An unused direct-only agent must not block the orchestrator.
 	fs.appendFileSync(
 		stub,
 		`
@@ -355,12 +365,44 @@ test("a failed pending namespace fails the run; direct-only MCP waits before inf
 		if (!codemode) fs.writeFileSync(join(dir, "direct"), "");
 		job.orchestrator.tools = codemode ? ["mcp", "codemode"] : ["mcp"];
 		const id = runId();
-		const failed = await run({ ...job, id, requestId: id, mcpServers });
-		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
-		assert.match(failed.stdout, /Could not initialize tools from MCP server 'docs'/);
-		assert.doesNotMatch(failed.stdout + failed.stderr, /private-fixture/);
+		const result = await run({ ...job, id, requestId: id, mcpServers });
+		assert.equal(result.status, codemode ? 0 : 1, result.stdout + result.stderr);
+		assert.match(result.stdout, /Warning: MCP server 'docs' unavailable/);
+		assert.match(result.stdout, codemode ? /answer-root/ : /Could not initialize tools from MCP server 'docs'/);
+		assert.doesNotMatch(result.stdout + result.stderr, /private-fixture/);
 	}
 	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "root\n");
+});
+
+test("resume checks interrupted direct-only MCP workers before restarting inference", async (t) => {
+	const { job, run, stub, dir } = stageFixture(t);
+	job.orchestrator.tools = ["mcp", "codemode"];
+	job.agents.worker.tools = ["mcp"];
+	const url = "http://docs/mcp";
+	fs.appendFileSync(
+		stub,
+		`
+		const model = fetch;
+		globalThis.fetch = async (input, init) => {
+			if (String(input) !== ${JSON.stringify(url)}) return model(input, init);
+			if (fs.existsSync("offline")) return new Response(null, {status: 503});
+			const {id} = JSON.parse(init.body);
+			if (id === undefined) return new Response(null, {status: 202});
+			const result = {protocolVersion:"2025-11-25", capabilities:{}, serverInfo:{name:"docs", version:"1"}};
+			return Response.json({jsonrpc:"2.0", id, result});
+		};`,
+	);
+	const payload = { ...job, mcpServers: { docs: { url } } };
+	assert.equal((await run(payload)).signal, "SIGKILL");
+	fs.writeFileSync(join(dir, "offline"), "");
+	const blocked = await run(payload);
+	assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+	assert.match(blocked.stdout, /Could not initialize tools from MCP server 'docs'/);
+	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "A\nB\n");
+	fs.unlinkSync(join(dir, "offline"));
+	const resumed = await run(payload);
+	assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
+	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "A\nB\nB\nroot\n");
 });
 
 test("delegate rejects a repeated agent before dispatch, even with different prompts", async (t) => {

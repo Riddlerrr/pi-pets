@@ -10,9 +10,17 @@ import {
 } from "@earendil-works/pi-mcp";
 import { type McpConnection, RunFailure } from "./protocol.ts";
 
-export function connectMcp(registry: Registry, servers: Record<string, McpConnection> = {}) {
+export function connectMcp(
+	registry: Registry,
+	servers: Record<string, McpConnection> = {},
+	progress: (message: string) => void,
+) {
 	const clients: McpClient[] = [];
-	const close = () => Promise.allSettled(clients.map((client) => client.close()));
+	let closing = false;
+	const close = () => {
+		closing = true;
+		return Promise.allSettled(clients.map((client) => client.close()));
+	};
 	const extensions: Extension[] = [];
 	async function discover(server: string, { url, token }: McpConnection) {
 		const namespace = { name: mcpNamespace(server), description: `Tools from MCP server '${server}'.` };
@@ -62,12 +70,19 @@ export function connectMcp(registry: Registry, servers: Record<string, McpConnec
 			if (new Set(tools.map((t) => t.name)).size !== tools.length) throw Error("Duplicate MCP tool names");
 			registry.install(defineExtension({ name: namespace.name, namespace, tools }));
 		} catch {
-			throw new RunFailure(
+			if (closing) return;
+			// Replacing the pending namespace wakes parked calls with tool_unavailable.
+			const description = `MCP server '${server}' unavailable: tool discovery failed`;
+			registry.install(defineExtension({ name: namespace.name, namespace: { name: namespace.name, description } }));
+			progress(`Warning: ${description}`);
+			return new RunFailure(
 				`Could not initialize tools from MCP server '${server}'; check its endpoint, credential and availability from the agent container`,
 			);
 		}
 	}
-	const ready = Promise.all(Object.entries(servers).map(([name, config]) => discover(name, config)));
+	const ready = Promise.all(Object.entries(servers).map(([name, config]) => discover(name, config))).then((results) =>
+		results.find((result) => result !== undefined),
+	);
 	// Discovery can fail while the harness is still opening.
 	ready.catch(() => {});
 	return { extensions, ready, close };
