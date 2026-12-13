@@ -592,6 +592,20 @@ test("an unavailable pinned subagent model fails explicitly before any model req
 	assert.ok(!fs.existsSync(join(dir, "requests")));
 });
 
+test("follow warns about interrupted tools and incompatible Codemode replay without leaking arguments", async (t) => {
+	const { run, dir, job } = stageFixture(t, "none");
+	// Pi 1.9 (2396ce4), killed with restart and Codemode's nested ps awaiting broker replies.
+	const id = "19000000000000000000000000000000";
+	const fixture = fs.readFileSync(new URL("./fixtures/pi-1.9-tools.db.gz", import.meta.url));
+	fs.writeFileSync(join(dir, `${id}.sqlite`), gunzipSync(fixture));
+	job.orchestrator.tools = ["ps", "restart", "codemode"];
+	const resumed = await run({ ...job, id, requestId: id, stages: [] });
+	assert.equal(resumed.status, 0, resumed.stderr + resumed.stdout);
+	assert.match(resumed.stdout, /restart interrupted;.*"agent":"orchestrator"/);
+	assert.match(resumed.stdout, /Codemode replay incompatible;.*"agent":"orchestrator"/);
+	assert.doesNotMatch(resumed.stdout + resumed.stderr, /private-fixture|"type":"restart"/);
+});
+
 test("resume migrates a Pi 1.7 session without rerunning its completed worker", async (t) => {
 	const { run, dir, job } = stageFixture(t, "none");
 	// Captured at 9050a5e after SIGKILL at B. Only the extension and workflow names were rebranded.
