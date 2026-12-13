@@ -1,4 +1,4 @@
-import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, type Extension, type Registry } from "@earendil-works/pi-durable";
 import {
 	createMcpToolName,
 	limitMcpContent,
@@ -10,10 +10,15 @@ import {
 } from "@earendil-works/pi-mcp";
 import { type McpConnection, RunFailure } from "./protocol.ts";
 
-export async function connectMcp(servers: Record<string, McpConnection> = {}) {
+export function connectMcp(registry: Registry, servers: Record<string, McpConnection> = {}) {
 	const clients: McpClient[] = [];
 	const close = () => Promise.allSettled(clients.map((client) => client.close()));
-	async function discover(server: string, { url, token }: McpConnection): Promise<Extension> {
+	const extensions: Extension[] = [];
+	async function discover(server: string, { url, token }: McpConnection) {
+		const namespace = { name: mcpNamespace(server), description: `Tools from MCP server '${server}'.` };
+		const pending = defineExtension({ name: namespace.name, namespace: { ...namespace, pending: true } });
+		registry.install(pending);
+		extensions.push(pending);
 		const client = new McpClient({
 			name: "pi-pets",
 			version: "1",
@@ -55,23 +60,15 @@ export async function connectMcp(servers: Record<string, McpConnection> = {}) {
 				});
 			});
 			if (new Set(tools.map((t) => t.name)).size !== tools.length) throw Error("Duplicate MCP tool names");
-			const name = mcpNamespace(server);
-			return defineExtension({
-				name,
-				namespace: { name, description: `Tools from MCP server '${server}'.` },
-				tools,
-			});
+			registry.install(defineExtension({ name: namespace.name, namespace, tools }));
 		} catch {
 			throw new RunFailure(
 				`Could not initialize tools from MCP server '${server}'; check its endpoint, credential and availability from the agent container`,
 			);
 		}
 	}
-	try {
-		const extensions = await Promise.all(Object.entries(servers).map(([name, config]) => discover(name, config)));
-		return { extensions, close };
-	} catch (error) {
-		await close();
-		throw error;
-	}
+	const ready = Promise.all(Object.entries(servers).map(([name, config]) => discover(name, config)));
+	// Discovery can fail while the harness is still opening.
+	ready.catch(() => {});
+	return { extensions, ready, close };
 }

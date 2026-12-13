@@ -21,6 +21,7 @@ import {
 	defineExtension,
 	defineTask,
 	type DocumentReader,
+	type Extension,
 	GenerationTask,
 	Harness,
 	hook,
@@ -281,7 +282,7 @@ async function prepareConversations(
 			ownership: owner === undefined ? { kind: "ownerless" } : { kind: "task", taskId: owner },
 		});
 		await configure(tx, id, {
-			...selectToolsAndExtensions(spec.tools.filter((t) => t !== "delegate")),
+			...selectToolsAndExtensions(spec),
 			model: spec.model,
 			instructions: spec.instructions,
 			thinkingLevel: spec.thinkingLevel ?? null,
@@ -395,6 +396,7 @@ async function runSubagent(
 	if (!conv) throw Error(`Missing subagent conversation: ${id}`);
 	const label = `agent:${spec.name}`;
 	emitProgress("started", label);
+	if (spec.tools.includes("mcp") && !spec.tools.includes("codemode")) await mcp.ready;
 	const text = await answerText(conv, label, context, "work", prompt, requireReport);
 	if (text instanceof RunFailure) {
 		emitProgress(text.message, label);
@@ -622,12 +624,7 @@ const mainExtension = defineExtension({
 	tools: [...toolMap.values()],
 });
 registry.install(mainExtension);
-const mcp = await connectMcp(job.mcpServers).catch((err: unknown) => {
-	const message = err instanceof RunFailure ? err.message : "MCP initialization failed";
-	send({ type: "response", command: "run", id: job.id, success: false, error: message });
-	throw new RunFailure(message);
-});
-for (const extension of mcp.extensions) registry.install(extension);
+const mcp = connectMcp(registry, job.mcpServers);
 
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
 const codemodeExtension = createCodemodeExtension({ sandbox, models: false });
@@ -635,28 +632,46 @@ registry.install(codemodeExtension);
 const fitImagesExtension = createFitImagesExtension(images);
 registry.install(fitImagesExtension);
 
-function selectToolsAndExtensions(toolNames: string[]) {
-	const wantCodemode = toolNames.includes("codemode");
-	const mcpExtensions = toolNames.includes("mcp") ? mcp.extensions : [];
-	const extensions = [
-		mainExtension,
-		...(wantCodemode ? [codemodeExtension] : []),
-		fitImagesExtension,
-		...mcpExtensions,
-	];
-	const selectedTools: ToolRegistration[] = mcpExtensions.flatMap((extension) => extension.tools ?? []);
-	for (const name of toolNames) {
-		const t = toolMap.get(name);
-		if (t) selectedTools.push(t);
-	}
-	if (wantCodemode) {
-		const cm = codemodeExtension.tools?.[0];
-		if (cm) selectedTools.push(cm);
-	}
-	return { extensions, tools: selectedTools };
+function localTools(spec: AgentRuntimeSpec) {
+	return spec.tools.flatMap((name) => {
+		if (name === "delegate" && spec !== job.orchestrator) return [];
+		return toolMap.get(name) ?? [];
+	});
 }
 
-const storage = await openNodeSqliteStorage(`${SESSIONS_DIR}/${job.id}.sqlite`);
+// Durable persists tool lists by name. Scope native tools to the pinned agent instead
+// so newly discovered tools can arrive through its selected MCP extensions.
+const scoped = new Map<AgentRuntimeSpec, Extension>();
+for (const spec of specs) {
+	if (!spec?.tools.includes("mcp") || !mcp.extensions.length) continue;
+	const extension = defineExtension({
+		...mainExtension,
+		name: spec === job.orchestrator ? "pi-pets.root" : `pi-pets.agent.${spec.name}`,
+		tasks: [],
+		tools: localTools(spec),
+	});
+	registry.install(extension);
+	scoped.set(spec, extension);
+}
+
+function selectToolsAndExtensions(spec: AgentRuntimeSpec) {
+	const local = scoped.get(spec);
+	const codemode = spec.tools.includes("codemode");
+	const extensions = [
+		local ?? mainExtension,
+		...(codemode ? [codemodeExtension] : []),
+		fitImagesExtension,
+		...(local ? mcp.extensions : []),
+	];
+	if (local) return { extensions, tools: null };
+	const tools = localTools(spec);
+	if (codemode && codemodeExtension.tools) tools.push(...codemodeExtension.tools);
+	return { extensions, tools };
+}
+
+const sessionPath = `${SESSIONS_DIR}/${job.id}.sqlite`;
+const recovering = fs.existsSync(sessionPath);
+const storage = await openNodeSqliteStorage(sessionPath);
 const turnKey = job.requestId ?? job.id;
 // Freeze failures before Harness.open can resume work: a new failure must wait for the next launch.
 const unanswered = new Map<string, { resume: boolean; reason: string }>();
@@ -714,7 +729,9 @@ try {
 	} else {
 		let result: string | RunFailure;
 		try {
-			result = await runAction();
+			// A recovered direct call needs its exact tool registered before scheduling.
+			if (recovering) await mcp.ready;
+			[result] = await Promise.all([runAction(), mcp.ready]);
 		} catch (err) {
 			if (err instanceof RunFailure) result = err;
 			else {
@@ -811,7 +828,8 @@ async function runAction(): Promise<string> {
 
 	if (!spec) throw new RunFailure("Missing orchestrator");
 	fs.mkdirSync(rootAgentCtx.scratchDir, { recursive: true });
-	const { extensions, tools } = selectToolsAndExtensions(spec.tools);
+	if (spec.tools.includes("mcp") && !spec.tools.includes("codemode")) await mcp.ready;
+	const { extensions, tools } = selectToolsAndExtensions(spec);
 	const root = await h.root(ctx, {
 		agent: {
 			model: spec.model,

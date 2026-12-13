@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createRegistry } from "@earendil-works/pi-durable";
 import { connectMcp } from "../runtime/mcp.ts";
 import { loadMcpConfig, mcpConnections } from "../src/mcp.ts";
 
@@ -17,10 +18,15 @@ test("MCP discovery overlaps connections but preserves configured order", { time
 		const result = { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name, version: "1" } };
 		return Response.json({ jsonrpc: "2.0", id, result });
 	});
-	const mcp = await connectMcp({ first: { url: "http://first/" }, second: { url: "http://second/" } });
+	const registry = createRegistry();
+	const mcp = connectMcp(registry, { first: { url: "http://first/" }, second: { url: "http://second/" } });
 	t.after(() => mcp.close());
+	assert.ok(mcp.extensions.every((e) => e.namespace?.pending));
+	await mcp.ready;
+	const installed = registry.snapshot().installed();
+	assert.ok(installed.every((e) => !e.namespace?.pending));
 	assert.deepEqual(
-		mcp.extensions.map((e) => e.name),
+		installed.map((e) => e.name),
 		["mcp__first", "mcp__second"],
 	);
 });

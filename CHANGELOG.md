@@ -4,6 +4,9 @@
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.10.0](https://github.com/earendil-works/pi/releases/tag/v1.10.0), adding `gpt-6.3-astra` for `openai` and `openai-codex`. Finish interrupted Codemode runs on the old image before rebuilding with `pipets containers build`: a script started under Pi 1.9 cannot resume under 1.10.
 
+- MCP servers connect in parallel. On new runs, Codemode can call tools by name while their server is still connecting. Discovery failures still fail the run.
+- `pipets follow` warns when a tool may have partially run or Codemode cannot replay an interrupted script.
+
 ## 1.1.0 — 2026-12-11
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.9.0](https://github.com/earendil-works/pi/releases/tag/v1.9.0). Codemode agents can look up their enabled tools with `api()`; Durable no longer resends unchanged prompt sections or tool declarations just because their order changed. Rebuild the agent image with `pipets containers build`.

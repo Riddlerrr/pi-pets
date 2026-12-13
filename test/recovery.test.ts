@@ -252,9 +252,10 @@ test("runtime requires a real checkout directory", async (t) => {
 	assert.ok(!fs.existsSync(join(dir, `${job.id}.sqlite`)));
 });
 
-test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents", async (t) => {
+test("Codemode can call a pending MCP namespace without widening any agent's tool access", async (t) => {
 	const { job, run, stub } = stageFixture(t);
 	const calls: string[] = [];
+	const release = Promise.withResolvers<void>();
 	const server = createServer(async (req, res) => {
 		let body = "";
 		for await (const chunk of req) body += chunk;
@@ -267,7 +268,8 @@ test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents
 				capabilities: { tools: {} },
 				serverInfo: { name: "docs", version: "1" },
 			};
-		else if (method === "tools/list")
+		else if (method === "tools/list") {
+			if (req.url === "/slow") await release.promise;
 			result = {
 				tools: [
 					{
@@ -276,15 +278,19 @@ test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents
 					},
 				],
 			};
-		else if (method === "tools/call" && params.name === "lookup") {
-			calls.push(params.arguments.key);
+		} else if (method === "tools/call" && params.name === "lookup") {
+			calls.push(`${req.url}:${params.arguments.key}`);
+			if (req.url === "/mcp") release.resolve();
 			result = { content: [{ type: "text", text: `found-${params.arguments.key}` }] };
 		}
 		res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }));
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	t.after(() => server.close());
-	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+	t.after(() => {
+		release.resolve();
+		server.close();
+	});
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	job.stages = [{ name: "check", prompt: "Check", parallel: ["sibling"] }];
 	job.orchestrator.tools = ["codemode", "mcp"];
 	job.agents.sibling.tools = ["codemode"];
@@ -292,26 +298,69 @@ test("run exposes HTTP MCP tools directly and in Codemode only to enabled agents
 		stub,
 		`const http = fetch;
 	globalThis.fetch = async (input, init) => {
-		if (String(input) === ${JSON.stringify(url)}) return http(input, init);
+		if (String(input).startsWith(${JSON.stringify(url)})) return http(input, init);
 		const {messages, tools} = JSON.parse(init.body);
 		const worker = messages.some(m => m.role === 'system' && m.content.includes('Sibling instructions'));
-		const direct = 'mcp__docs__lookup';
-		if (tools.some(t => t.function.name === direct) === worker) throw Error('Wrong MCP tool access');
+		const direct = 'mcp__slow__lookup';
 		const results = messages.filter(m => m.role === 'tool').map(m => m.content);
-		const next = worker ? [['codemode',{code:'try { await tools.mcp__docs__lookup({key:"forbidden"}); return "allowed" } catch { return "denied" }'}]] : [[direct,{key:'direct'}],['codemode',{code:'return await tools.mcp__docs__lookup({key:"nested"})'}]];
-		next.unshift(['codemode', {code:'return await api({namespace:"mcp__docs"})'}]);
+		const names = tools.map(t => t.function.name);
+		if (names.some(n => n !== 'codemode' && (worker || !n.startsWith('mcp__')))) throw Error('Unexpected tool');
+		if (!worker && names.includes(direct) !== (results.length > 0)) throw Error('Wrong MCP readiness');
+		const next = worker ? [
+			['codemode',{code:'return await api({namespace:"mcp__slow"})'}],
+			['codemode',{code:'try { await tools.mcp__slow__lookup({key:"forbidden"}); return "allowed" } catch { return "denied" }'}],
+		] : [
+			['codemode',{code:'return await Promise.all([tools.mcp__slow__lookup({key:"nested"}), tools.mcp__docs__lookup({key:"release"})])'}],
+			['codemode',{code:'return await api({namespace:"mcp__slow"})'}],
+			[direct,{key:'direct'}],
+		];
 		const call = next[results.length];
 		const delta = call ? {role:'assistant',tool_calls:[{index:0,id:'call'+results.length,type:'function',function:{name:call[0],arguments:JSON.stringify(call[1])}}]} : {role:'assistant',content:results.join(' ')};
 		return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:call?'tool_calls':'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
 	};`,
 	);
-	const result = await run({ ...job, mcpServers: { docs: { url } } });
+	const payload = { ...job, mcpServers: { slow: { url: `${url}/slow` }, docs: { url: `${url}/mcp` } } };
+	const result = await run(payload);
 	assert.equal(result.status, 0, result.stdout + result.stderr);
-	assert.deepEqual(calls, ["direct", "nested"]);
+	assert.deepEqual(calls, ["/mcp:release", "/slow:nested", "/slow:direct"]);
 	const { report, outputs } = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data;
-	assert.match(report, /mcp__docs__lookup.*found-direct.*found-nested/s);
-	assert.doesNotMatch(outputs.sibling, /mcp__docs__lookup/);
+	assert.match(report, /found-nested.*found-release.*mcp__slow__lookup.*found-direct/s);
+	assert.doesNotMatch(outputs.sibling, /mcp__slow__lookup/);
 	assert.match(outputs.sibling, /no namespace.*denied/s);
+
+	const followUp = await run({ ...payload, continueRun: true, requestId: runId(), prompt: "follow-up" });
+	assert.equal(followUp.status, 0, followUp.stdout + followUp.stderr);
+	assert.deepEqual(calls, ["/mcp:release", "/slow:nested", "/slow:direct"]);
+});
+
+test("a failed pending namespace fails the run; direct-only MCP waits before inference", async (t) => {
+	const { job, run, stub, dir } = stageFixture(t);
+	job.stages = [];
+	fs.appendFileSync(
+		stub,
+		`
+		const model = fetch;
+		const started = Promise.withResolvers();
+		globalThis.fetch = async (input, init) => {
+			if (String(input) === "https://docs.example/mcp") {
+				if (!fs.existsSync("direct")) await started.promise;
+				return new Response("private-fixture", {status: 401});
+			}
+			started.resolve();
+			return model(input, init);
+		};`,
+	);
+	const mcpServers = { docs: { url: "https://docs.example/mcp", token: "private-fixture" } };
+	for (const codemode of [true, false]) {
+		if (!codemode) fs.writeFileSync(join(dir, "direct"), "");
+		job.orchestrator.tools = codemode ? ["mcp", "codemode"] : ["mcp"];
+		const id = runId();
+		const failed = await run({ ...job, id, requestId: id, mcpServers });
+		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+		assert.match(failed.stdout, /Could not initialize tools from MCP server 'docs'/);
+		assert.doesNotMatch(failed.stdout + failed.stderr, /private-fixture/);
+	}
+	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "root\n");
 });
 
 test("delegate rejects a repeated agent before dispatch, even with different prompts", async (t) => {
