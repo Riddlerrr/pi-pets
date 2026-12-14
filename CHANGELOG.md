@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-14
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.10.0](https://github.com/earendil-works/pi/releases/tag/v1.10.0), adding `gpt-6.3-astra` for `openai` and `openai-codex`. Finish interrupted Codemode runs on the old image before rebuilding with `pipets containers build`: a script started under Pi 1.9 cannot resume under 1.10.
 
