@@ -12,6 +12,7 @@ export function createLogsTool(call: AgentRpc) {
 			tail: opt(int({ minimum: 1, maximum: 2000, description: "Number of lines (default 200)." })),
 		}),
 		replay: "safe",
+		subject: ({ service }) => ({ service: service ?? null }),
 		execute: async (args, api) => {
 			const res = await call({ ...args, type: "logs" }, agentEnv(api).name);
 			return { output: [{ type: "text" as const, text: res.text }], isError: !!res.error };

@@ -179,6 +179,14 @@ export async function selfCheck(
 	const message = answer?.model?.[0];
 	if (message?.role !== "assistant" || !message.content.some((b) => b.type === "text" && b.text === "ready"))
 		throw Error(`Offline self-check did not return ready: ${JSON.stringify(message?.content)}`);
-	if (!probeEvents.includes("[orchestrator] Probing runtime.") || !probeEvents.includes("[orchestrator] codemode"))
+	if (
+		!probeEvents.includes("[orchestrator] Probing runtime.") ||
+		!probeEvents.includes("[orchestrator] codemode") ||
+		!probeEvents.some((e) => e.includes("✓ logs (all permitted services)") && e.includes("✗ bash runner")) ||
+		!probeEvents.some(
+			(e) => e.startsWith("[agent:checker-b] Codemode completed") && e.includes('✓ find "probe-paths"'),
+		) ||
+		probeEvents.some((e) => e.includes("exit 7"))
+	)
 		throw Error(`Unexpected probe progress events: ${JSON.stringify(probeEvents)}`);
 }

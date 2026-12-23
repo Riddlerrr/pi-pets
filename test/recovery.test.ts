@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { toolProgress } from "../runtime/tool-progress.ts";
 import { closed, runId } from "../src/platform.ts";
 
 function stageFixture(
@@ -19,6 +20,7 @@ function stageFixture(
 	failure:
 		| "none"
 		| "interrupt-stage"
+		| "interrupt-exec"
 		| "interrupt-third"
 		| "empty-final"
 		| "empty-root"
@@ -109,6 +111,7 @@ function stageFixture(
 		if (!corruptAfter) {
 			createInterface({ input: child.stdout }).on("line", (line) => {
 				const m = JSON.parse(line);
+				if (failure === "interrupt-exec" && m.type === "exec") child.kill("SIGKILL");
 				if (m.type === "ps" || m.type === "check_clean") {
 					const status = join(dir, "tracked-status");
 					const text =
@@ -329,6 +332,8 @@ test("Codemode can call a pending MCP namespace without widening any agent's too
 	assert.deepEqual(calls, ["/mcp:release", "/slow:nested", "/slow:direct"]);
 	const { report, outputs } = JSON.parse(result.stdout.trim().split("\n").at(-1)!).data;
 	assert.match(result.stdout, /Warning: MCP server 'offline' unavailable/);
+	assert.match(result.stdout, /✓ mcp__slow__lookup.*✓ mcp__docs__lookup.*✗ mcp__offline__lookup — error/);
+	assert.doesNotMatch(result.stdout, /\\"key\\":/);
 	assert.doesNotMatch(result.stdout + result.stderr, /private-fixture/);
 	assert.match(
 		report,
@@ -681,6 +686,70 @@ test("an unavailable pinned subagent model fails explicitly before any model req
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /Configured model unavailable for worker: groq\/missing-model/);
 	assert.ok(!fs.existsSync(join(dir, "requests")));
+});
+
+test("Codemode progress bounds large batches and only prints safe subjects", () => {
+	const calls = Array.from({ length: 53 }, (_, id) => ({
+		id,
+		name: "write",
+		status: "ok",
+		args: "private-fixture",
+		subject: { path: `file-${id}` },
+	}));
+	const message = toolProgress("codemode", {
+		details: {
+			calls: [
+				{ name: "bash", status: "cancelled", args: "private-fixture" },
+				{ name: "read", status: "error", error: "private-fixture", subject: { path: "line\nbreak" } },
+				{ name: "logs", status: "ok", subject: { service: "api" }, durationMs: 2345 },
+				{ name: "mcp__test__search", status: "ok", subject: { path: "private-fixture" } },
+				...calls,
+			],
+		},
+	});
+	assert.ok(message);
+	assert.match(message, /check for partial effects.*\n {2}\? bash — cancelled/);
+	assert.ok(message.includes('✗ read "line\\nbreak" — error'));
+	assert.ok(message.includes("✓ logs api (2.3s)"));
+	assert.match(message, /7 calls omitted/);
+	assert.match(message, /✓ write "file-52"$/);
+	assert.doesNotMatch(message, /private-fixture/);
+});
+
+test("follow shows completed Codemode calls when a deadline expires during downtime", async (t) => {
+	const { job, run, stub, dir } = stageFixture(t, "interrupt-exec");
+	job.stages = [];
+	job.orchestrator.tools = ["codemode", "read", "write", "edit", "bash"];
+	const code = `// @options: {"timeout_ms": 60000}
+		await tools.write({content: "private-fixture".repeat(100), path: "note"});
+		await tools.read({path: "note"});
+		await tools.edit({path: "note", edits: [{oldText: "private-fixture".repeat(100), newText: "done"}]});
+		await tools.bash({command: "private-fixture"});`;
+	fs.writeFileSync(
+		stub,
+		`globalThis.fetch = async (_url, init) => {
+			const done = JSON.parse(init.body).messages.some(m => m.role === 'tool');
+			const delta = done ? {role:'assistant', content:'recovered'} : {role:'assistant', tool_calls:[{
+				index:0, id:'script', type:'function', function:{name:'codemode', arguments:${JSON.stringify(JSON.stringify({ code }))}}
+			}]};
+			return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:done?'stop':'tool_calls'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
+		};`,
+	);
+	const first = await run();
+	assert.equal(first.signal, "SIGKILL", first.stdout + first.stderr);
+	assert.equal(fs.readFileSync(join(dir, "note"), "utf8"), "done");
+	fs.appendFileSync(stub, `\nconst now = Date.now; Date.now = () => now() + 120000;`);
+	const resumed = await run();
+	assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
+	const summary = resumed.stdout
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line))
+		.find((m) => m.type === "progress" && m.message.startsWith("Codemode timed out"));
+	assert.equal(summary?.agent, "orchestrator");
+	assert.match(summary.message, /check for partial effects before retrying/);
+	assert.match(summary.message, /✓ write "note" \(\d+ms\).*✓ read "note".*✓ edit "note".*bash.*— (error|cancelled)/s);
+	assert.doesNotMatch(resumed.stdout + resumed.stderr, /private-fixture|"type":"exec"/);
 });
 
 test("follow warns about interrupted tools and incompatible Codemode replay without leaking arguments", async (t) => {

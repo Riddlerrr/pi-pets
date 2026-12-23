@@ -16,6 +16,7 @@ export function createFindTool(repoDir: string) {
 		}),
 		structuredOutputSchema: obj({ files: arr(str()), truncated: bool() }),
 		replay: "safe",
+		subject: ({ path }) => ({ path: path ?? repoDir }),
 		execute: async ({ path = repoDir, query = "", maxResults = 500 }, api, context) => {
 			const resolved = agentEnv(api).resolve(path, false);
 			const files: string[] = [];

@@ -57,6 +57,7 @@ import {
 } from "./protocol.ts";
 import { connectMcp } from "./mcp.ts";
 import { runtimeCredentials } from "./auth.ts";
+import { toolProgress } from "./tool-progress.ts";
 import { type AgentContext, CONTAINER_REPO_DIR, SCRATCH_DIR, createPathResolver } from "./paths.ts";
 import { AgentExecutionEnv } from "./tools/agent-execution-env.ts";
 import { createBashTool } from "./tools/bash.ts";
@@ -599,20 +600,8 @@ const mainExtension = defineExtension({
 		}),
 		hook(ToolTask, {
 			async afterTool(call, result, api, context) {
-				if (!result.isError) return;
-				let warning: string;
-				if (result.diagnostics?.some((d) => d.code === "interrupted" || d.code === "restart_limit")) {
-					warning = `${call.name} interrupted; check for partial effects before retrying`;
-				} else if (
-					call.name === "codemode" &&
-					result.output?.some(
-						(block) => block.type === "text" && block.text.startsWith("The script cannot resume:"),
-					)
-				) {
-					// Durable reports incompatible replays as text, not a diagnostic code.
-					warning = "Codemode replay incompatible; check for partial effects before rerunning the script";
-				} else return;
-				emitProgress(warning, (await getAgentCtx(api.conversationId, api, context)).label);
+				const message = toolProgress(call.name, result);
+				if (message) emitProgress(message, (await getAgentCtx(api.conversationId, api, context)).label);
 			},
 			async beforeTool(call, api, context) {
 				if (call.parent) return;

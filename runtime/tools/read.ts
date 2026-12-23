@@ -8,6 +8,7 @@ export const readTool = createReadTool({ images });
 export function withReadDiagnostics(read: typeof readTool): typeof readTool {
 	return {
 		...read,
+		subject: ({ path }) => ({ path }),
 		description: `${read.description} Use bash or find for directories. Relative paths start at ${CONTAINER_REPO_DIR}; /scratch/..., /context/... and /skills/... are also readable.`,
 		replay: "safe",
 		async execute(args, api, context) {

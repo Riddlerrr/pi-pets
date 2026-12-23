@@ -19,6 +19,7 @@ export function createGrepTool(repoDir: string) {
 		}),
 		structuredOutputSchema: obj({ matches: arr(str()), truncated: bool() }),
 		replay: "safe",
+		subject: ({ path }) => ({ path: path ?? repoDir }),
 		execute: async ({ pattern, path = repoDir, regex = false }, api, context) => {
 			const resolved = agentEnv(api).resolve(path, false);
 			const info = await stat(resolved);

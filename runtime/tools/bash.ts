@@ -21,6 +21,7 @@ type RunCommand = (
 export function createBashTool(run: RunCommand) {
 	return defineTool({
 		...bash,
+		subject: (input) => ({ service: (input as BashArgs).service ?? "runner" }),
 		description: `${bash.description} Runs in runner (/workspace/repo) or an allowed Compose service's working directory. Logs in agent scratch are limited to the first 32 MiB.`,
 		parameters: {
 			...bash.parameters,
