@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `pipets follow` explains denied file access.
+
 - `pipets follow` reports agent failures, tool-requested termination and interrupted post-answer tasks. When the orchestrator finishes, it reports how many delegated tasks failed in this turn.
 
 - `pipets follow` shows nested tool outcomes when a Codemode script finishes, including calls recorded before a timeout. Check for partial changes before retrying.

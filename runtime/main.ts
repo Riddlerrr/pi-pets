@@ -174,7 +174,7 @@ process.stdin.once("end", hostDisconnected);
 const job = await readInitialJob();
 protocol.signal.throwIfAborted();
 
-const resolveAgentPath = createPathResolver();
+const resolveAgentPath = createPathResolver((agent, message) => emitProgress(message, agent.label));
 
 const allProviders = builtinProviders();
 const models = createModels({

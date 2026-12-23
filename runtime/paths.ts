@@ -33,24 +33,27 @@ function nearestExistingRealpath(target: string): string {
 	return tail.length ? join(real, ...tail) : real;
 }
 
-function assertWithin(target: string, root: string, label: string): string {
-	const resolved = nearestExistingRealpath(target);
-	const rel = relative(root, resolved);
-	if (rel.startsWith("..") || isAbsolute(rel)) throw Error(`Path escapes allowed ${label} directory`);
-	return resolved;
-}
-
-export function createPathResolver() {
+export function createPathResolver(onDenied?: (agent: AgentContext, message: string) => void) {
 	// Resolve only the mount parent so a replacement symlink cannot redefine the workspace boundary.
 	const workspaceRoot = join(canonicalBase(dirname(WORKSPACE_DIR)), basename(WORKSPACE_DIR));
 	if (!fs.lstatSync(workspaceRoot, { throwIfNoEntry: false })?.isDirectory())
 		throw Error(`Expected a real checkout directory at ${WORKSPACE_DIR}`);
 
 	return function resolveAgentPath(rawPath: string, agentCtx: AgentContext, forWrite: boolean): string {
+		function deny(reason: string, summary = reason): never {
+			onDenied?.(agentCtx, `File ${forWrite ? "write" : "read"} denied: ${summary}`);
+			throw Error(reason);
+		}
+		function assertWithin(target: string, root: string, label: string): string {
+			const resolved = nearestExistingRealpath(target);
+			const rel = relative(root, resolved);
+			if (rel.startsWith("..") || isAbsolute(rel)) deny(`Path escapes allowed ${label} directory`);
+			return resolved;
+		}
 		if (!rawPath || rawPath.includes("\0") || rawPath.length > 2048) throw Error("Invalid path");
 		for (const [mount, dir] of readOnlyMounts) {
 			if (rawPath !== mount && !rawPath.startsWith(`${mount}/`)) continue;
-			if (forWrite) throw Error(`${mount} is read-only`);
+			if (forWrite) deny(`${mount} is read-only`);
 			return assertWithin(resolve(dir, rawPath.slice(mount.length + 1)), canonicalBase(dir), mount.slice(1));
 		}
 		if (rawPath === "/scratch" || rawPath.startsWith("/scratch/")) {
@@ -69,11 +72,11 @@ export function createPathResolver() {
 		const prefix = `${CONTAINER_REPO_DIR}/`;
 		const sub =
 			rawPath === CONTAINER_REPO_DIR ? "" : rawPath.startsWith(prefix) ? rawPath.slice(prefix.length) : rawPath;
-		if (isAbsolute(sub))
-			throw Error(`Absolute paths must be under ${CONTAINER_REPO_DIR}, /scratch, /context, or /skills`);
+		if (isAbsolute(sub)) deny(`Absolute paths must be under ${CONTAINER_REPO_DIR}, /scratch, /context, or /skills`);
 		if (forWrite && agentCtx.mode === "read-only") {
-			throw Error(
+			deny(
 				`Write/edit in ${CONTAINER_REPO_DIR} is disabled in read-only mode. Write temporary files under /scratch/${agentCtx.name} instead.`,
+				`repository is read-only; use /scratch/${agentCtx.name}`,
 			);
 		}
 		return assertWithin(resolve(workspaceRoot, sub), workspaceRoot, "workspace");

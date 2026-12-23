@@ -182,6 +182,12 @@ export async function selfCheck(
 	if (
 		!probeEvents.includes("[orchestrator] Probing runtime.") ||
 		!probeEvents.includes("[orchestrator] codemode") ||
+		!probeEvents.some((e) => e.startsWith("[agent:checker-a] File write denied:") && e.includes("read-only")) ||
+		!probeEvents.includes(
+			"[agent:checker-b] File write denied: Path escapes allowed agent scratch (/scratch/checker-b) directory",
+		) ||
+		!probeEvents.includes("[agent:checker-b] File write denied: /context is read-only") ||
+		probeEvents.filter((e) => e.includes(" denied:")).length !== 4 ||
 		!probeEvents.some((e) => e.includes("✓ logs (all permitted services)") && e.includes("✗ bash runner")) ||
 		!probeEvents.some(
 			(e) => e.startsWith("[agent:checker-b] Codemode completed") && e.includes('✓ find "probe-paths"'),

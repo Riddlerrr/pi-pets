@@ -298,6 +298,8 @@ For new runs, `resume` reuses completed static stages and their outputs, and rec
 
 `pipets follow` labels agent starts, completions and failures. The orchestrator’s completion line counts failed delegated tasks in the current turn, including those restored on `resume`. A follow-up starts a new count. A worker failure in a required stage still blocks the next stage. Agent completion does not mean the host has finished saving the report, running hooks or stopping containers.
 
+When a file request is denied, `pipets follow` names the agent and the restriction. For example, a read-only worker that tries to write to the checkout gets a reminder to use its own scratch directory.
+
 A tool can request that a generation end. If work scheduled after an answer is interrupted, `follow` warns separately. These notices are best-effort: a crash can prevent delivery. They do not change the stored answer or trigger a retry.
 
 When a Codemode script finishes, `pipets follow` groups its recorded tool calls under the agent’s name in call order. Each row shows the outcome, duration when available, and any recorded file path or Compose service. The summary omits commands, file contents, MCP arguments and raw errors. For more than 50 calls it shows the first and last 25. A timeout can leave completed changes in place, even if the deadline passed while the runtime was down. Check `pipets diff RUN_ID` and any external effects before retrying.
