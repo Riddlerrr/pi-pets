@@ -632,9 +632,7 @@ const mainExtension = defineExtension({
 				else if (call.name === "delegate" && Array.isArray(call.arguments?.tasks)) {
 					const names = (call.arguments.tasks as Array<{ agent?: string }>).map((t) => t.agent ?? "?").join(", ");
 					emitProgress(`delegate: [${names}]`, agentLabel);
-				} else if (call.name === "bash" && typeof call.arguments?.command === "string")
-					emitProgress(`bash: ${JSON.stringify(call.arguments.command.slice(0, 200))}`, agentLabel);
-				else if (!call.name.startsWith("mcp__") && typeof call.arguments?.path === "string")
+				} else if (!call.name.startsWith("mcp__") && typeof call.arguments?.path === "string")
 					emitProgress(`${call.name}: ${JSON.stringify(call.arguments.path.slice(0, 200))}`, agentLabel);
 				else emitProgress(call.name, agentLabel);
 			},

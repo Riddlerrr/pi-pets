@@ -7,7 +7,7 @@ import { type ActionJob, type HostMessage, type RpcResponse, RunFailure, readRun
 import { removeOrphanAgent } from "./container.ts";
 import { closed } from "./platform.ts";
 import { ephemeralArgs } from "./system.ts";
-import type { RpcPolicy, TaskEnv } from "./tasks.ts";
+import { RpcDenied, type RpcPolicy, type TaskEnv } from "./tasks.ts";
 
 export interface AgentRunResult {
 	report: string;
@@ -92,6 +92,7 @@ export async function executeAgentContainer(
 			const work = (async () => {
 				const base = { type: "response", id: rpcId } as const;
 				let reply: RpcResponse;
+				let denied: string | undefined;
 				try {
 					if (method === "refresh_token") {
 						reply = {
@@ -113,6 +114,7 @@ export async function executeAgentContainer(
 							: { ...base, command: method, success: true, data: result };
 					}
 				} catch (err) {
+					if (err instanceof RpcDenied) denied = err.reason;
 					reply = {
 						...base,
 						command: method,
@@ -126,6 +128,12 @@ export async function executeAgentContainer(
 					};
 				}
 				await send(reply);
+				if (denied) {
+					let label = "orchestrator";
+					if (msg.agent && msg.agent !== "orchestrator")
+						label = Object.hasOwn(jobPayload.agents, msg.agent) ? `agent:${msg.agent}` : "unknown agent";
+					onProgress(`${method === "exec" ? "bash" : method} denied: ${denied}`, label);
+				}
 			})().finally(() => commands.delete(rpcId));
 			inflight.add(work);
 			work.then(

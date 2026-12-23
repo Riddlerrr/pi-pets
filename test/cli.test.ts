@@ -1811,6 +1811,12 @@ else if (has('config')) {
 	]);
 	const id = /Run: ([0-9a-f]{32})/.exec(out)![1];
 	assert.match(out, /\[agent:sec\] checked auth/);
+	for (const tool of ["logs", "restart", "bash"])
+		assert.ok(out.includes(`[agent:sec] ${tool} denied: service runner is not permitted (allowed: web)`));
+	assert.match(out, /\[agent:perf\] logs denied: no services are permitted/);
+	assert.match(out, /\[agent:perf\] bash denied: tool not enabled for this agent/);
+	assert.equal(out.match(/ denied:/g)?.length, 5);
+	assert.doesNotMatch(out, /echo 1|echo 3|Unknown Compose service/);
 	assert.match(out, /\[agent:perf\] checked queries/);
 	assert.match(out, /Combined synthesis report/);
 	const runPath = join(app, "state/runs", id);

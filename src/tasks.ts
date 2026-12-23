@@ -48,6 +48,16 @@ export interface ComposeConfig {
 
 export const permitsService = (allowed: string[], name: string) => allowed.includes("*") || allowed.includes(name);
 
+// Only fixed policy messages and validated Compose service names may reach progress.
+export class RpcDenied extends Error {
+	readonly reason: string;
+
+	constructor(message: string, reason = "tool not enabled for this agent") {
+		super(message);
+		this.reason = reason;
+	}
+}
+
 export interface RpcPolicy {
 	allowedServices?: string[];
 	allowExec?: boolean;
@@ -437,7 +447,11 @@ export class TaskEnv {
 		if (typeof service !== "string" || !SERVICE_NAME.test(service)) throw Error(`Invalid service name: ${service}`);
 		const known = this.services();
 		if (!known.includes(service)) throw Error(`Unknown Compose service: ${service}`);
-		if (!permitsService(allowed, service)) throw Error(`Service ${service} is not permitted`);
+		if (!permitsService(allowed, service))
+			throw new RpcDenied(
+				`Service ${service} is not permitted`,
+				`service ${service} is not permitted (allowed: ${allowed.join(", ") || "none"})`,
+			);
 		return service;
 	}
 
@@ -451,7 +465,7 @@ export class TaskEnv {
 		const allowed = policy.allowedServices ?? ["*"];
 		switch (method) {
 			case "exec": {
-				if (policy.allowExec === false) return { text: "bash is not permitted for this agent", error: true };
+				if (policy.allowExec === false) throw new RpcDenied("bash is not permitted for this agent");
 				const cmd = params.command;
 				if (typeof cmd !== "string" || cmd.includes("\0")) return { text: "Invalid command", error: true };
 				const target = params.service === undefined ? "runner" : params.service;
@@ -508,7 +522,7 @@ export class TaskEnv {
 				}
 			}
 			case "logs": {
-				if (policy.allowLogs === false) return { text: "logs is not permitted for this agent", error: true };
+				if (policy.allowLogs === false) throw new RpcDenied("logs is not permitted for this agent");
 				const tail =
 					typeof params.tail === "number" && Number.isSafeInteger(params.tail) && params.tail > 0
 						? Math.min(params.tail, 2000)
@@ -516,19 +530,19 @@ export class TaskEnv {
 				const argv = [...this.compose, "logs", "--no-color", "--tail", String(tail)];
 				if (params.service !== undefined) argv.push("--", this.validateService(params.service, allowed));
 				else if (!allowed.includes("*")) {
-					if (!allowed.length) return { text: "No services are permitted", error: true };
+					if (!allowed.length) throw new RpcDenied("No services are permitted", "no services are permitted");
 					argv.push("--", ...allowed.map((service) => this.validateService(service, allowed)));
 				}
 				const res = await spawnCapture(argv, 30_000, abort);
 				return { text: res.text || "(no logs)", error: res.code !== 0 };
 			}
 			case "ps": {
-				if (policy.allowPs === false) return { text: "ps is not permitted for this agent", error: true };
+				if (policy.allowPs === false) throw new RpcDenied("ps is not permitted for this agent");
 				const res = await spawnCapture([...this.compose, "ps", "--format", "json"], 30_000, abort);
 				return { text: res.text || "[]", error: res.code !== 0 };
 			}
 			case "restart": {
-				if (policy.allowRestart === false) return { text: "restart is not permitted for this agent", error: true };
+				if (policy.allowRestart === false) throw new RpcDenied("restart is not permitted for this agent");
 				if (typeof params.service !== "string" || !params.service.length)
 					return { text: "restart requires a service name", error: true };
 				const service = this.validateService(params.service, allowed);
