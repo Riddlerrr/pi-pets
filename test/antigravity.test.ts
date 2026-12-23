@@ -41,13 +41,11 @@ test("Antigravity uses the run socket, not Pi credential export; built-ins still
 	}
 });
 
-test(
-	"agent gets only the Antigravity channel; ordinary jobs get neither mount",
-	{ skip: process.getuid?.() === 0 },
-	() => {
-		const args = ephemeralArgs({ network: "none", acpChannel: "/private/channel" });
-		assert.ok(args.includes("type=bind,src=/private/channel,dst=/channel,readonly"));
-		assert.doesNotMatch(args.join(" "), /acp-profile|acp-google|docker\.sock/);
-		assert.ok(!ephemeralArgs({ network: "none" }).join(" ").includes("/channel"));
-	},
-);
+test("agent gets only the Antigravity channel; ordinary jobs get neither mount", {
+	skip: process.getuid?.() === 0,
+}, () => {
+	const args = ephemeralArgs({ network: "none", acpChannel: "/private/channel" });
+	assert.ok(args.includes("type=bind,src=/private/channel,dst=/channel,readonly"));
+	assert.doesNotMatch(args.join(" "), /acp-profile|acp-google|docker\.sock/);
+	assert.ok(!ephemeralArgs({ network: "none" }).join(" ").includes("/channel"));
+});

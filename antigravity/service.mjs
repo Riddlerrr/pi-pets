@@ -49,17 +49,17 @@ async function makeRuntime(id) {
 	const { AntigravityRuntime } = await jiti.import(`${pkg}runtime.ts`);
 	const { findSessionSelector, selectorValues } = await jiti.import(`${pkg}acp/session-state.ts`);
 	if (!existsSync(tokenFile)) throw Error("login");
-	// Pinned 0.1.23 connection hook applies to new/load/resume. The pinned ACP
-	// server interprets [] as an empty allowlist, not its default tool set.
-	if (typeof AntigravityAcpConnection.prototype.sessionToolMetadata !== "function")
-		throw Error("Unsupported ACP tool policy");
 	class RestrictedConnection extends AntigravityAcpConnection {
-		sessionToolMetadata() {
-			return { antigravity: { enabledTools: [] } };
+		async initialize(signal) {
+			// The provider silently falls back to default tools if its config is missing.
+			const tools = this.sessionToolMetadata?.antigravity?.enabledTools;
+			if (!Array.isArray(tools) || tools.length) throw Error("Unsupported ACP tool policy");
+			const init = await super.initialize(signal);
+			if (init.agentInfo?.version !== "1.5.2") throw Error("Unsupported ACP runtime");
+			return init;
 		}
 		async newSession(...args) {
-			const init = await this.initialize();
-			if (init.agentInfo?.version !== "1.5.2") throw Error("Unsupported ACP runtime");
+			await this.initialize(args[1]);
 			try {
 				await this.authenticate({ methodId: "oauth-personal" }, args[1], 30000);
 			} catch (e) {
