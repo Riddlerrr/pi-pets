@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `pipets follow` reports agent failures, tool-requested termination and interrupted post-answer tasks. When the orchestrator finishes, it reports how many delegated tasks failed in this turn.
+
 - `pipets follow` shows nested tool outcomes when a Codemode script finishes, including calls recorded before a timeout. Check for partial changes before retrying.
 
 - Updated the agent runtime and Antigravity sidecar to [Pi 1.11.0](https://github.com/earendil-works/pi/releases/tag/v1.11.0). Rebuild the agent image with `pipets containers build`. If you use Antigravity, run `pipets auth login antigravity-acp` to rebuild its sidecar.

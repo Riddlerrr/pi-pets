@@ -622,12 +622,14 @@ test("same-turn delegates run sequentially, survive resume once, and do not carr
 			const prompt = messages.filter(m => m.role === 'user').at(-1).content;
 			const results = messages.filter(m => m.role === 'tool');
 			let delta = {role:'assistant', content:'done'};
+			if (prompt === 'fail') return new Response('private-fixture', {status:400});
 			if (prompt.startsWith('worker-')) {
 				fs.appendFileSync('workers', prompt + '\\n');
 				delta.content = prompt;
 			} else if (prompt === 'task' && !results.length) {
 				const tool_calls = [0, 1].map(index => ({index, id:'call'+index, type:'function', function:{
-					name:'delegate', arguments:JSON.stringify({tasks:[{agent:'worker', prompt:'worker-'+index}]})
+					name:'delegate', arguments:JSON.stringify({tasks:[{agent:'worker', prompt:'worker-'+index},
+						...(index === 0 ? [{agent:'sibling', prompt:'fail'}] : [])]})
 				}}));
 				delta = {role:'assistant', tool_calls};
 			} else if (!fs.existsSync('interrupted')) {
@@ -640,6 +642,8 @@ test("same-turn delegates run sequentially, survive resume once, and do not carr
 	);
 	const first = await run();
 	assert.equal(first.signal, "SIGKILL", first.stderr + first.stdout);
+	assert.match(first.stdout, /"message":"failed: model_error","agent":"agent:sibling"/);
+	assert.doesNotMatch(first.stdout + first.stderr, /private-fixture/);
 	const lifecycle = first.stdout
 		.trim()
 		.split("\n")
@@ -651,12 +655,16 @@ test("same-turn delegates run sequentially, survive resume once, and do not carr
 	);
 	const resumed = await run();
 	assert.equal(resumed.status, 0, resumed.stderr + resumed.stdout);
+	assert.match(resumed.stdout, /"message":"completed with 1 failed worker task","agent":"orchestrator"/);
+	assert.doesNotMatch(resumed.stdout, /agent:sibling/);
 	assert.deepEqual(JSON.parse(resumed.stdout.trim().split("\n").at(-1)!).data.outputs, {
 		worker: "worker-0\n\n---\n\nworker-1",
 	});
 	const next = await run({ ...job, requestId: runId(), continueRun: true, prompt: "follow-up" });
 	assert.equal(next.status, 0, next.stderr + next.stdout);
 	assert.equal(JSON.parse(next.stdout.trim().split("\n").at(-1)!).data.outputs, undefined);
+	assert.match(next.stdout, /"message":"completed","agent":"orchestrator"/);
+	assert.doesNotMatch(next.stdout, /failed worker/);
 	assert.equal(fs.readFileSync(join(dir, "workers"), "utf8"), "worker-0\nworker-1\n");
 });
 
@@ -863,6 +871,8 @@ test("only mandatory reports get a reminder; a second empty answer fails without
 		const failed = await run();
 		assert.equal(failed.status, 1);
 		assert.match(failed.stdout, /orchestrator returned an empty report after one reminder/);
+		assert.match(failed.stdout, /"message":"failed: empty report after one reminder","agent":"orchestrator"/);
+		assert.doesNotMatch(failed.stdout, /"message":"completed","agent":"orchestrator"/);
 	}
 	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "A\nB\nroot\nroot:reminder\n");
 });
@@ -872,6 +882,7 @@ test("resume retries an unanswered root once and reattaches after interruption w
 	for (let i = 0; i < 2; i++) {
 		const failed = await run();
 		assert.equal(failed.status, 1);
+		assert.equal(failed.stdout.match(/"message":"failed: model_error","agent":"orchestrator"/g)?.length, 1);
 		assert.equal(
 			JSON.parse(failed.stdout.trim().split("\n").at(-1)!).error,
 			"orchestrator submission did not complete: model_error",
@@ -884,6 +895,32 @@ test("resume retries an unanswered root once and reattaches after interruption w
 		assert.equal(JSON.parse(resumed.stdout.trim().split("\n").at(-1)!).data.report, "answer-root");
 	}
 	assert.equal(fs.readFileSync(join(dir, "requests"), "utf8"), "A\nB\nroot\nroot\nroot\nroot\n");
+});
+
+test("follow observes tool termination and interrupted post-answer tasks without changing the report", async (t) => {
+	const { job, run, stub } = stageFixture(t, "none");
+	job.stages = [];
+	// Simulate an extension that terminates the generation and has its post-answer work cut short.
+	fs.appendFileSync(
+		stub,
+		`
+		import { Harness } from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-durable"))};
+		const open = Harness.open;
+		Harness.open = async (...args) => {
+			const extension = args[1].registry.snapshot().extension("pi-pets");
+			const { handlers } = extension.hooks.find(h => h.handlers.onRunEnd);
+			const observe = handlers.onRunEnd;
+			handlers.onRunEnd = (end, api, ctx) =>
+				observe({...end, reason:"terminate", cut:"restart_limit", detail:"private-fixture"}, api, ctx);
+			return open(...args);
+		};`,
+	);
+	const result = await run();
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /Generation ended by tool request.*"agent":"orchestrator"/);
+	assert.match(result.stdout, /post-answer tasks interrupted: restart_limit.*"agent":"orchestrator"/);
+	assert.doesNotMatch(result.stdout + result.stderr, /private-fixture/);
+	assert.equal(JSON.parse(result.stdout.trim().split("\n").at(-1)!).data.report, "answer-root");
 });
 
 test("follow reports retry and compaction transitions once per conversation without provider text", async (t) => {
@@ -1012,7 +1049,9 @@ test("a failed required agent blocks downstream work; resume retries only the fa
 	const first = await run();
 	assert.equal(first.status, 1, first.stdout + first.stderr);
 	assert.equal(JSON.parse(first.stdout.trim().split("\n").at(-1)!).error, "Stage 'first' failed: worker");
-	assert.match(first.stdout, /submission did not complete: model_error/);
+	assert.equal(first.stdout.match(/"message":"failed: model_error","agent":"agent:worker"/g)?.length, 1);
+	assert.doesNotMatch(first.stdout, /submission did not complete|invalid request/);
+	assert.match(first.stdout, /"message":"completed","agent":"agent:sibling"/);
 	const requests = () => fs.readFileSync(join(dir, "requests"), "utf8").trim().split("\n");
 	assert.deepEqual(requests().sort(), ["A", "sibling"]);
 	const resumed = await run();

@@ -315,6 +315,14 @@ function safeReason(reason: string) {
 		: "unknown";
 }
 
+// One failed submission ends the conversation for this launch. The hook and waiter can report it in either order.
+const reportedFailures = new Set<ConversationId>();
+function reportFailure(id: ConversationId, label: string, message: string) {
+	if (reportedFailures.has(id)) return;
+	reportedFailures.add(id);
+	emitProgress(message, label);
+}
+
 async function waitForAnswer(sub: Submission, id: ConversationId, label: string, context: Context) {
 	let previous: LiveState | undefined;
 	type Retry = { from: number; at: number };
@@ -369,22 +377,26 @@ async function answerText(
 	prompt: string,
 	requireReport = false,
 ): Promise<string | RunFailure> {
+	function failed(message: string, reason = message) {
+		reportFailure(conv.id, label, `failed: ${reason}`);
+		return new RunFailure(message);
+	}
 	if (needsDirectMcp(spec)) {
 		const failure = await mcp.ready;
-		if (failure) return failure;
+		if (failure) return failed(failure.message);
 	}
 	for (const request of requireReport ? [key, `${key}:report`] : [key]) {
 		if (request !== key) emitProgress("Empty report; requesting final text", label);
 		const draft = recoverRequest(conv.id, label, request, request === key ? prompt : reportPrompt);
 		const sub = await conv.submit(draft, context);
 		const settled = await waitForAnswer(sub, conv.id, label, context);
-		if (settled.status !== "done" || settled.type === "write")
-			return new RunFailure(
-				`${label} submission did not complete: ${settled.reason ? safeReason(settled.reason) : settled.status}`,
-			);
+		if (settled.status !== "done" || settled.type === "write") {
+			const reason = settled.reason ? safeReason(settled.reason) : settled.status;
+			return failed(`${label} submission did not complete: ${reason}`, reason);
+		}
 		const entry = await conv.commit((tx) => tx.entry(AssistantEntry, settled.answer), context);
 		const message = entry?.model?.[0];
-		if (message?.role !== "assistant") return new RunFailure(`${label} returned no assistant answer`);
+		if (message?.role !== "assistant") return failed(`${label} returned no assistant answer`, "no assistant answer");
 		const text = message.content
 			.filter((b) => b.type === "text")
 			.map((b) => b.text)
@@ -392,7 +404,9 @@ async function answerText(
 			.trim();
 		if (text) return text;
 	}
-	return requireReport ? new RunFailure(`${label} returned an empty report after one reminder`) : "";
+	return requireReport
+		? failed(`${label} returned an empty report after one reminder`, "empty report after one reminder")
+		: "";
 }
 
 async function runSubagent(
@@ -407,10 +421,7 @@ async function runSubagent(
 	const label = `agent:${spec.name}`;
 	emitProgress("started", label);
 	const text = await answerText(conv, spec, label, context, "work", prompt, requireReport);
-	if (text instanceof RunFailure) {
-		emitProgress(text.message, label);
-		return { agent: spec.name, ok: false, output: text.message };
-	}
+	if (text instanceof RunFailure) return { agent: spec.name, ok: false, output: text.message };
 	emitProgress("completed", label);
 	return { agent: spec.name, ok: true, output: text || "(empty output)" };
 }
@@ -589,6 +600,17 @@ const mainExtension = defineExtension({
 			],
 	hooks: [
 		hook(GenerationTask, {
+			async onRunEnd(end, api, context) {
+				// An answer can still be empty or require a reminder. Only the caller can report completion.
+				if (end.kind === "answered" && end.reason === "answer" && !end.cut) return;
+				const { label } = await getAgentCtx(api.conversationId, api, context);
+				if (end.kind === "unanswered") {
+					reportFailure(api.conversationId, label, `failed: ${safeReason(end.reason)}`);
+					return;
+				}
+				if (end.reason === "terminate") emitProgress("Generation ended by tool request", label);
+				if (end.cut) emitProgress(`Warning: post-answer tasks interrupted: ${safeReason(end.cut)}`, label);
+			},
 			async afterResponse(message, api, context) {
 				if (message.content.some((b) => b.type === "toolCall")) {
 					const agentLabel = (await getAgentCtx(api.conversationId, api, context)).label;
@@ -861,21 +883,30 @@ async function runAction(): Promise<string> {
 		}
 	}
 	let report: string | RunFailure;
+	emitProgress("started", rootAgentCtx.label);
 	try {
-		report = await answerText(root, spec, "orchestrator", ctx, turnKey, finalPrompt, true);
+		report = await answerText(root, spec, rootAgentCtx.label, ctx, turnKey, finalPrompt, true);
 	} finally {
 		await checkCleanliness(baseline, "orchestrator");
 	}
 	if (report instanceof RunFailure) throw report;
+	let failedTasks = 0;
 	const delegates = (await h.snapshot(workflow, ctx))?.delegates;
 	if (delegates?.requestId === turnKey) {
 		for (const id of delegates.tasks) {
 			const task = await h.getTask(id, ctx);
 			if (task?.state.status !== "terminal" || task.state.outcome.status !== "completed")
 				throw new RunFailure("Missing completed delegate result");
-			for (const r of task.state.outcome.result.results) if (r.ok) recordAgentOutput(r.agent, r.output);
+			for (const r of task.state.outcome.result.results) {
+				if (r.ok) recordAgentOutput(r.agent, r.output);
+				else failedTasks++;
+			}
 		}
 	}
+	emitProgress(
+		failedTasks ? `completed with ${failedTasks} failed worker task${failedTasks === 1 ? "" : "s"}` : "completed",
+		rootAgentCtx.label,
+	);
 	return report;
 }
 
