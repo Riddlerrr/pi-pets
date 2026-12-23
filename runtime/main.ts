@@ -13,6 +13,7 @@ import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
 	AssistantEntry,
 	configure,
+	type Agent,
 	type Conversation,
 	type ConversationId,
 	type Cursor,
@@ -57,7 +58,7 @@ import {
 } from "./protocol.ts";
 import { connectMcp } from "./mcp.ts";
 import { runtimeCredentials } from "./auth.ts";
-import { toolProgress } from "./tool-progress.ts";
+import { missingTool, toolProgress } from "./tool-progress.ts";
 import { type AgentContext, CONTAINER_REPO_DIR, SCRATCH_DIR, createPathResolver } from "./paths.ts";
 import { AgentExecutionEnv } from "./tools/agent-execution-env.ts";
 import { createBashTool } from "./tools/bash.ts";
@@ -544,6 +545,16 @@ const toolMap = new Map<string, ToolRegistration>([
 	["delegate", createDelegateTool(delegateBatch)],
 ]);
 
+function explainUnavailable(name: string, agent: Agent) {
+	const direct = agent.tools.some((t) => t.name === name);
+	const nested = agent.callable.some((t) => t.name === name);
+	if (direct && !nested) return `${name} is only available as a direct tool call`;
+	if (nested && !direct && agent.tools.some((t) => t.name === "codemode"))
+		return `${name} is only available through Codemode`;
+	// Never echo an arbitrary model-supplied name or mistake a discovery failure for a policy denial.
+	if (!direct && !nested && (toolMap.has(name) || name === "codemode")) return `${name} is not enabled for this agent`;
+}
+
 const availableSkills = job.skillCatalog
 	?.filter((e) => !e.hidden)
 	.map(({ name, description, source }) => ({ name, description, source, path: `/skills/${name}/SKILL.md` }));
@@ -622,7 +633,10 @@ const mainExtension = defineExtension({
 		}),
 		hook(ToolTask, {
 			async afterTool(call, result, api, context) {
-				const message = toolProgress(call.name, result);
+				const missing = missingTool(call.name, result);
+				const agent = missing ? await api.agent(context).catch(() => undefined) : undefined;
+				const hint = missing && agent ? explainUnavailable(missing, agent) : undefined;
+				const message = toolProgress(call.name, result, hint);
 				if (message) emitProgress(message, (await getAgentCtx(api.conversationId, api, context)).label);
 			},
 			async beforeTool(call, api, context) {

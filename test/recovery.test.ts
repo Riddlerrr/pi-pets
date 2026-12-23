@@ -111,7 +111,13 @@ function stageFixture(
 		if (!corruptAfter) {
 			createInterface({ input: child.stdout }).on("line", (line) => {
 				const m = JSON.parse(line);
-				if (failure === "interrupt-exec" && m.type === "exec") child.kill("SIGKILL");
+				if (m.type === "exec") {
+					if (failure === "interrupt-exec") child.kill("SIGKILL");
+					else
+						child.stdin.write(
+							`${JSON.stringify({ type: "response", id: m.id, command: m.type, success: false, error: "private-fixture" })}\n`,
+						);
+				}
 				if (m.type === "ps" || m.type === "check_clean") {
 					const status = join(dir, "tracked-status");
 					const text =
@@ -694,6 +700,55 @@ test("an unavailable pinned subagent model fails explicitly before any model req
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /Configured model unavailable for worker: groq\/missing-model/);
 	assert.ok(!fs.existsSync(join(dir, "requests")));
+});
+
+test("follow distinguishes disabled tools and direct-only calls from ordinary failures", async (t) => {
+	const { job, run, stub } = stageFixture(t);
+	job.stages = [];
+	job.orchestrator.tools = ["codemode", "restart", "read", "ps", "bash"];
+	fs.writeFileSync(
+		stub,
+		`import { Harness } from ${JSON.stringify(import.meta.resolve("@earendil-works/pi-durable"))};
+		// Simulate a tool offered only to scripts.
+		const open = Harness.open;
+		Harness.open = (...args) => {
+			const ext = args[1].registry.snapshot().extension('pi-pets');
+			ext.tools.find(t => t.name === 'ps').callers = ['tools'];
+			return open(...args);
+		};
+		globalThis.fetch = async (_url, init) => {
+			const results = JSON.parse(init.body).messages.filter(m => m.role === 'tool');
+			const calls = [
+				['bash', {command:'private-command'}],
+				['logs', {service:'private-fixture'}],
+				['ps', {}],
+				['private-fixture', {}],
+				['codemode', {code:'await tools.restart({service:"private-fixture"})'}],
+				['codemode', {code:'await tools.write({path:"private-fixture",content:"no"})'}],
+				['codemode', {code:'throw Error("private-fixture")'}],
+				['read', {path:'missing'}],
+			];
+			const call = calls[results.length];
+			const delta = call ? {role:'assistant',tool_calls:[{index:0,id:'call'+results.length,type:'function',function:{name:call[0],arguments:JSON.stringify(call[1])}}]} : {role:'assistant',content:'done'};
+			return new Response('data: '+JSON.stringify({choices:[{index:0,delta,finish_reason:call?'tool_calls':'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'content-type':'text/event-stream'}});
+		};`,
+	);
+	const result = await run();
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.match(result.stdout, /"message":"bash","agent":"orchestrator"/);
+	assert.match(result.stdout, /logs is not enabled for this agent.*"agent":"orchestrator"/);
+	assert.match(result.stdout, /ps is only available through Codemode/);
+	assert.match(result.stdout, /Codemode failed: restart is only available as a direct tool call/);
+	assert.match(result.stdout, /Codemode failed: write is not enabled for this agent/);
+	// Only the broker request may carry the Bash command.
+	const visible = result.stdout
+		.trim()
+		.split("\n")
+		.filter((line) => JSON.parse(line).type !== "exec");
+	assert.doesNotMatch(
+		visible.join("\n") + result.stderr,
+		/private-fixture|private-command|read is not enabled|denied:/,
+	);
 });
 
 test("Codemode progress bounds large batches and only prints safe subjects", () => {

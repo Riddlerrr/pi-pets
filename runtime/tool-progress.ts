@@ -17,9 +17,24 @@ function callLine({ name, status, subject, durationMs }: CodemodeNestedCall) {
 	return `  ${mark} ${tool}${target}${status === "ok" ? "" : ` — ${status}`}${time}`;
 }
 
-export function toolProgress(name: string, result: ToolExecutionResult) {
+function scriptError(result: ToolExecutionResult) {
+	const text = result.output?.findLast((block) => block.type === "text")?.text ?? "";
+	const marker = "Script error:\n";
+	const start = text.lastIndexOf(marker);
+	return start === -1 ? "" : text.slice(start + marker.length);
+}
+
+export function missingTool(name: string, result: ToolExecutionResult) {
+	if (!result.isError) return;
+	if (result.diagnostics?.some((d) => d.code === "tool_unavailable")) return name;
+	// Missing members fail in the VM before a nested ToolTask exists. Confirm against the resolved agent.
+	if (name === "codemode") return /^TypeError: tools\.(\w+) does not exist\./.exec(scriptError(result))?.[1];
+}
+
+export function toolProgress(name: string, result: ToolExecutionResult, unavailable?: string) {
 	const interrupted =
 		result.isError && result.diagnostics?.some((d) => d.code === "interrupted" || d.code === "restart_limit");
+	if (result.diagnostics?.some((d) => d.code === "tool_unavailable")) return unavailable;
 	if (name !== "codemode")
 		return interrupted ? `${name} interrupted; check for partial effects before retrying` : undefined;
 
@@ -35,9 +50,8 @@ export function toolProgress(name: string, result: ToolExecutionResult) {
 			text.startsWith("The script took a different path when resumed")
 		)
 			heading = "Codemode replay incompatible";
-		else if (text.slice(text.lastIndexOf("Script error:\n")).startsWith("Script error:\nScript timed out:"))
-			heading = "Codemode timed out";
-		else heading = "Codemode failed";
+		else if (scriptError(result).startsWith("Script timed out:")) heading = "Codemode timed out";
+		else heading = unavailable ? `Codemode failed: ${unavailable}` : "Codemode failed";
 	}
 	if (result.isError || calls.some((c) => c.status === "cancelled" || c.status === "running"))
 		heading += "; check for partial effects before retrying";

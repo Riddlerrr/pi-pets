@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `pipets follow` explains denied file and service access. Direct Bash activity no longer prints command text before authorization.
+- `pipets follow` explains denied file and service access and unavailable tools. Direct Bash activity no longer prints command text before authorization.
 
 - `pipets follow` reports agent failures, tool-requested termination and interrupted post-answer tasks. When the orchestrator finishes, it reports how many delegated tasks failed in this turn.
 
